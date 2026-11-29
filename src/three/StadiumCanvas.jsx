@@ -21,19 +21,20 @@ function tuneRenderer(gl) {
 function overviewGoal(aspect) {
   // pull back further on narrow / portrait screens
   if (aspect < 0.8) {
-    // portrait: look along the pitch so the long axis runs up the screen
-    const f = Math.min(1.25, 0.6 / aspect);
+    // portrait: look along the pitch so the long axis runs up the screen.
+    // Never closer than the base distance, or wider portraits (tablets) crop the bowl.
+    const f = THREE.MathUtils.clamp(0.6 / aspect, 1.06, 1.25);
     return { position: [175 * f, 255 * f, 0], target: [-6, 0, 0] };
   }
   const f = aspect < 1 ? 1.45 : aspect < 1.4 ? 1.2 : 1;
   return { position: [0, 105 * f, 150 * f], target: [0, 2, 0] };
 }
 
-// how steeply each level is seen while choosing seats; boxes sit under the upper tier, so almost level
-const SEAT_ELEVATION = { lower: 0.74, upper: 0.66, box: 0.22 };
+// how steeply each level is seen while choosing seats; above the boxes the upper tier is cut away
+const SEAT_ELEVATION = { lower: 0.74, upper: 0.66, box: 0.95 };
 
 /** Camera that fits one block of seats in the part of the screen the panels leave free. */
-function blockFraming(sector, from, count, size, fov) {
+function blockFraming(sector, from, count, size, fov, insets) {
   const rows = seatLayout(sector).rows.map((row) => row.seats.slice(from, from + count)).filter((r) => r.length);
   if (!rows.length) return framing(sector);
   const box = new THREE.Box3();
@@ -55,7 +56,8 @@ function blockFraming(sector, from, count, size, fov) {
 
   const mobile = size.width <= 860;
   const freeW = size.width - (mobile ? 20 : 480);
-  const freeH = mobile ? size.height * 0.32 : size.height - 230;
+  // on small screens the page says how much the top bar and the order sheet really cover
+  const freeH = mobile ? (insets ? size.height - insets.top - insets.bottom - 56 :size.height * 0.32) : size.height - 230;
   const focal = size.height / (2 * Math.tan(THREE.MathUtils.degToRad(fov) / 2));
   const distance = Math.max(12, (width * focal) / freeW, (height * focal) / Math.max(200, freeH));
   const flat = distance * Math.cos(elevation);
@@ -100,8 +102,9 @@ function CameraRig() {
   const seatBlock = useStore((s) => s.seatBlock);
   const blockSize = useStore((s) => s.seatBlockSize);
   const povSeat = useStore((s) => s.povSeat);
-  // the seat view is fitted to the screen, so it is framed again when the screen changes
-  const screenKey = cameraMode === 'seats' ? `${size.width}x${size.height}` : '';
+  const insets = useStore((s) => s.seatInsets);
+  // the seat view is fitted to the screen, so it is framed again when the free area changes
+  const screenKey = cameraMode === 'seats' ? `${size.width}x${size.height}:${insets?.top}:${insets?.bottom}` : '';
   const goal = useRef({
     pos: new THREE.Vector3(),
     target: new THREE.Vector3(),
@@ -152,7 +155,7 @@ function CameraRig() {
       const target = eye.clone().add(dir.multiplyScalar(0.6));
       flyTo(from, target.toArray(), 62);
     } else if (cameraMode === 'seats' && sector) {
-      const f = blockFraming(sector, seatBlock ?? 0, blockSize, size, 42);
+      const f = blockFraming(sector, seatBlock ?? 0, blockSize, size, 42, insets);
       flyTo(f.position, f.target, 42);
     } else if (cameraMode === 'sector' && sector) {
       const f = framing(sector);
@@ -174,14 +177,16 @@ function CameraRig() {
     const panelOpen = sectorId && (cameraMode === 'sector' || cameraMode === 'seats');
     const mobile = size.width <= 860;
     if (panelOpen) {
+      // a little low in the free area: the tags of chosen seats float above the back row
+      const seatsY = insets ? (insets.bottom - insets.top) / 2 - 16 : size.height * 0.18;
       shiftGoal.current = mobile
-        ? { x: 0, y: size.height * (cameraMode === 'seats' ? 0.18 : 0.26) }
+        ? { x: 0, y: cameraMode === 'seats' ? seatsY : size.height * 0.26 }
         : { x: Math.min(200, size.width * 0.2), y: 0 };
     } else {
       // the sector list covers the left side of the overview: centre the stadium in what is left
       shiftGoal.current = { x: cameraMode === 'overview' && !mobile ? -Math.min(150, size.width * 0.1) : 0, y: 0 };
     }
-  }, [sectorId, cameraMode, size]);
+  }, [sectorId, cameraMode, size, insets]);
 
   // zoom buttons
   useEffect(() => {
@@ -248,6 +253,8 @@ function CameraRig() {
       controls.target.lerp(g.target, k);
       camera.fov += (g.fov - camera.fov) * k;
       camera.updateProjectionMatrix();
+      // movimento reduzido: o salto precisa ser desenhado já olhando para o novo alvo
+      if (reduced) controls.update();
       if (camera.position.distanceTo(g.pos) < 0.03 && controls.target.distanceTo(g.target) < 0.03 && Math.abs(camera.fov - g.fov) < 0.05) {
         camera.position.copy(g.pos);
         controls.target.copy(g.target);

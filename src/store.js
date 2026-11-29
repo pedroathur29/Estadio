@@ -7,6 +7,9 @@ import { parseUrl, replaceUrl, syncHistory } from './lib/history';
 // 'instant' ignores the CSS `scroll-behavior: smooth`, so a new screen starts at the top at once
 const scrollTop = () => window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
 
+/** Identifies a selection: a seat message is only shown while it stays the same. */
+export const selectionSig = (s) => `${s.matchId}|${s.sectorId}|${s.seats.map((x) => x.key).join()}`;
+
 const createStore = (set, get) => ({
   // navigation: home | match | stadium | seats | summary | confirm | tickets | guide | plans
   ...parseUrl(),
@@ -25,6 +28,8 @@ const createStore = (set, get) => ({
   seatBlockSize: 20,
   hoverSeat: null,
   povSeat: null, // seat key whose view is being shown
+  seatInsets: null, // small screens: pixels the panels cover above and below the 3D seats
+  seatMessage: null, // { text, sig }: feedback about the last seat tapped
   captureId: null,
   resetTick: 0,
   zoomTick: { n: 0, dir: 0 },
@@ -132,9 +137,21 @@ const createStore = (set, get) => ({
     } else if (seats.length < qty) {
       set({ seats: [...seats, seat] });
     } else {
-      // replace the oldest pick so the user never gets stuck
-      set({ seats: [...seats.slice(1), seat] });
+      // replace the oldest pick so the user never gets stuck, and say so
+      const next = [...seats.slice(1), seat];
+      const more = qty < 6 ? ' Para ficar com mais lugares, aumente a quantidade.' : '';
+      set({
+        seats: next,
+        seatMessage: {
+          text: `Seu pedido tem ${qty} ingresso${qty > 1 ? 's' : ''}: trocamos ${seats[0].label} por ${seat.label}.${more}`,
+          sig: selectionSig({ ...get(), seats: next }),
+        },
+      });
     }
+  },
+  noteTaken(seat, mine) {
+    const text = mine ? `${seat.label} já é seu. Está em Meus ingressos.` : `${seat.label} está ocupado. Escolha um lugar livre.`;
+    set({ seatMessage: { text, sig: selectionSig(get()) } });
   },
   clearSeats() {
     set({ seats: [] });

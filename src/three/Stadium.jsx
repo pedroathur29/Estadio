@@ -30,7 +30,7 @@ export const CLEAR_GLASS = 0.06;
 // ─────────────────────────────────────────────────────────────────
 // Sector: stepped concrete + instanced seats, selectable
 // ─────────────────────────────────────────────────────────────────
-function Sector({ sector, matchId, interactive, picking, background, seatGeo, fullSeatGeo }) {
+function Sector({ sector, matchId, interactive, picking, background, hidden, seatGeo, fullSeatGeo }) {
   // boolean selectors: a sector re-renders only when its own state changes
   // while seats are being chosen in this sector, SeatPicker draws its chairs instead
   const isSelected = useStore((s) => s.sectorId === sector.id && !picking);
@@ -132,7 +132,7 @@ function Sector({ sector, matchId, interactive, picking, background, seatGeo, fu
     : { raycast: noRaycast };
 
   return (
-    <group>
+    <group visible={!hidden}>
       <mesh geometry={standGeo} userData={sector.tier === 'box' ? { windowOf: sector.id } : {}} {...handlers}>
         {sector.tier === 'box' ? (
           <meshStandardMaterial
@@ -240,7 +240,7 @@ function Dugout({ x }) {
 // ─────────────────────────────────────────────────────────────────
 // Structure: concourse, ribbon board, façade, roof
 // ─────────────────────────────────────────────────────────────────
-function Structure({ showRoof }) {
+function Structure({ showRoof, cutaway }) {
   const ribbonTex = useMemo(() => makeRibbonTexture(), []);
   const [, force] = useState(0);
   const invalidate = useThree((s) => s.invalidate);
@@ -368,7 +368,7 @@ function Structure({ showRoof }) {
       <mesh geometry={geos.outerWall} raycast={noRaycast}>
         <meshStandardMaterial color="#141a24" emissive="#ffcf99" emissiveIntensity={0.05} roughness={0.3} metalness={0.4} side={THREE.DoubleSide} />
       </mesh>
-      <mesh geometry={geos.ribbon} raycast={noRaycast}>
+      <mesh geometry={geos.ribbon} visible={!cutaway} raycast={noRaycast}>
         <meshBasicMaterial map={ribbonTex} toneMapped={false} side={THREE.DoubleSide} />
       </mesh>
       <mesh geometry={geos.lowerRibbon} raycast={noRaycast}>
@@ -462,17 +462,19 @@ function Sky() {
 }
 
 function CompassLabels() {
+  // on narrow screens the same sprite covers much more of the picture
+  const narrow = useThree((s) => s.size.width <= 860);
   const labels = useMemo(
     () => [
-      { t: 'N', p: [-HX - 26, ROOF_H + 9, 0] },
-      { t: 'S', p: [HX + 26, ROOF_H + 9, 0] },
+      { t: 'N', p: [-HX - (narrow ? 19 : 26), ROOF_H + 9, 0] },
+      { t: 'S', p: [HX + (narrow ? 19 : 26), ROOF_H + 9, 0] },
       { t: 'L', p: [0, ROOF_H + 9, -HZ - 26] },
       { t: 'O', p: [0, ROOF_H + 9, HZ + 26] },
     ].map((l) => ({ ...l, tex: makeLabelTexture(l.t) })),
-    [],
+    [narrow],
   );
   return labels.map((l) => (
-    <sprite key={l.t} position={l.p} scale={[16, 8, 1]} raycast={noRaycast}>
+    <sprite key={l.t} position={l.p} scale={narrow ? [12, 6, 1] : [16, 8, 1]} raycast={noRaycast}>
       <spriteMaterial map={l.tex} transparent depthWrite={false} />
     </sprite>
   ));
@@ -483,6 +485,8 @@ export default function Stadium({ matchId, interactive = false, picking = null }
   // the roof would hide the seats being chosen; it comes back in the view from a seat
   const roofOff = useStore((s) => !!picking && s.cameraMode !== 'pov');
   const cameraMode = useStore((s) => s.cameraMode);
+  // choosing a box seat: the upper tier and its ribbon board hang in front of the boxes
+  const cutaway = roofOff && SECTORS.some((s) => s.id === picking && s.tier === 'box');
   const fullSeatGeo = useMemo(() => makeSeatGeometry(), []);
   const farSeatGeo = useMemo(() => makeFarSeatGeometry(), []);
   // from far away (overview, home) a chair is a few pixels: draw the light version
@@ -505,9 +509,9 @@ export default function Stadium({ matchId, interactive = false, picking = null }
       <Ground />
       <Pitch />
       {SECTORS.map((s) => (
-        <Sector key={s.id} sector={s} matchId={matchId} interactive={interactive && !picking} picking={picking === s.id} background={!!picking && picking !== s.id} seatGeo={near ? fullSeatGeo : farSeatGeo} fullSeatGeo={fullSeatGeo} />
+        <Sector key={s.id} sector={s} matchId={matchId} interactive={interactive && !picking} picking={picking === s.id} background={!!picking && picking !== s.id} hidden={cutaway && s.id === 'oeste-sup'} seatGeo={near ? fullSeatGeo : farSeatGeo} fullSeatGeo={fullSeatGeo} />
       ))}
-      <Structure showRoof={interactive ? roof && !roofOff : true} />
+      <Structure showRoof={interactive ? roof && !roofOff : true} cutaway={cutaway} />
       {interactive && cameraMode === 'overview' && <CompassLabels />}
     </group>
   );

@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useAccount } from '../account';
 import { SECTOR_BY_ID, seatLayout, ROW_LETTERS } from '../data/sectors';
 import { occupiedSeats, sectorStatus } from '../data/matches';
-import { useStore } from '../store';
+import { selectionSig, useStore } from '../store';
 
 /** A seat as the purchase stores it, from its row and position indexes. */
 export const seatInfo = (r, i) => ({
@@ -37,6 +37,8 @@ export function useSeatPlan(blockSize) {
   const setQty = useStore((s) => s.setQty);
   const storedBlock = useStore((s) => s.seatBlock);
   const setBlock = useStore((s) => s.setSeatBlock);
+  const noteTaken = useStore((s) => s.noteTaken);
+  const message = useStore((s) => (s.seatMessage?.sig === selectionSig(s) ? s.seatMessage.text : ''));
 
   const sector = SECTOR_BY_ID[sectorId];
   const st = sectorStatus(matchId, sectorId);
@@ -78,7 +80,7 @@ export function useSeatPlan(blockSize) {
 
   // notice about a split suggestion; it only applies while that exact selection is kept
   const [split, setSplit] = useState(null);
-  const notice = split && split.keys === seats.map((s) => s.key).join() ? split.text : '';
+  const notice = message || (split && split.keys === seats.map((s) => s.key).join() ? split.text : '');
 
   const suggest = () => {
     // prefer `qty` seats together (middle rows, centre of the block); when there is no such run,
@@ -120,7 +122,7 @@ export function useSeatPlan(blockSize) {
 
   return {
     matchId, sector, st, layout, mine, taken, maxLen, blocks, block, showBlock, freeInBlock,
-    qty, seats, toggleSeat, setQty, suggest, notice,
+    qty, seats, toggleSeat, noteTaken, setQty, suggest, notice,
     maxQty: Math.min(6, st.available),
     total: st.price * seats.length,
     done: seats.length === qty,

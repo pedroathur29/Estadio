@@ -12,6 +12,7 @@ import { PALETTE } from './Stadium';
 
 export const SEAT_COLORS = {
   taken: new THREE.Color('#9097a3'),
+  person: new THREE.Color('#d5dae3'),
   mine: new THREE.Color('#16a06a'),
   hover: new THREE.Color('#ffffff'),
 };
@@ -42,6 +43,51 @@ function Chosen({ seat, code, hidden, raised }) {
   );
 }
 
+/**
+ * Someone sitting on each of these seats, so occupied and own seats are told apart by shape and not
+ * only by colour. `marked` adds a diamond above the head (seats from this browser's own orders).
+ */
+function People({ seats, color, marked = false }) {
+  const torsos = useRef();
+  const heads = useRef();
+  const marks = useRef();
+  const invalidate = useThree((s) => s.invalidate);
+  useLayoutEffect(() => {
+    const m = new THREE.Matrix4();
+    [
+      [torsos, 0.74],
+      [heads, 1.08],
+      [marks, 1.5],
+    ].forEach(([ref, y]) => {
+      if (!ref.current) return;
+      seats.forEach((s, n) => ref.current.setMatrixAt(n, m.makeTranslation(s.x, s.y + y, s.z)));
+      ref.current.instanceMatrix.needsUpdate = true;
+      ref.current.computeBoundingSphere();
+    });
+    invalidate();
+  }, [seats, invalidate]);
+
+  if (!seats.length) return null;
+  return (
+    <group key={seats.length}>
+      <instancedMesh ref={torsos} args={[undefined, undefined, seats.length]} raycast={noRaycast}>
+        <capsuleGeometry args={[0.15, 0.14, 2, 8]} />
+        <meshLambertMaterial color={color} />
+      </instancedMesh>
+      <instancedMesh ref={heads} args={[undefined, undefined, seats.length]} raycast={noRaycast}>
+        <sphereGeometry args={[0.13, 8, 6]} />
+        <meshLambertMaterial color={color} />
+      </instancedMesh>
+      {marked && (
+        <instancedMesh ref={marks} args={[undefined, undefined, seats.length]} raycast={noRaycast}>
+          <octahedronGeometry args={[0.19]} />
+          <meshBasicMaterial color="#ffffff" toneMapped={false} />
+        </instancedMesh>
+      )}
+    </group>
+  );
+}
+
 export default function SeatPicker({ matchId, sectorId }) {
   const sector = SECTOR_BY_ID[sectorId];
   const layout = seatLayout(sector);
@@ -59,6 +105,9 @@ export default function SeatPicker({ matchId, sectorId }) {
     () => layout.rows.flatMap((row, r) => row.seats.map((seat, i) => ({ ...seat, r, i, key: `${r}-${i}` }))),
     [layout],
   );
+
+  const others = useMemo(() => list.filter((s) => taken.has(s.key) && !mine.has(s.key)), [list, taken, mine]);
+  const own = useMemo(() => list.filter((s) => mine.has(s.key)), [list, mine]);
 
   useLayoutEffect(() => {
     const m = new THREE.Matrix4();
@@ -127,12 +176,16 @@ export default function SeatPicker({ matchId, sectorId }) {
           e.stopPropagation();
           if (e.delta > 8 || !picking()) return; // was a drag
           const seat = list[e.instanceId];
-          if (!taken.has(seat.key)) useStore.getState().toggleSeat(seatInfo(seat.r, seat.i));
+          const info = seatInfo(seat.r, seat.i);
+          if (taken.has(seat.key)) useStore.getState().noteTaken(info, mine.has(seat.key));
+          else useStore.getState().toggleSeat(info);
         }}
       >
         <boxGeometry args={[0.92, 0.55, 0.55]} />
         <meshBasicMaterial visible={false} />
       </instancedMesh>
+      <People key="others" seats={others} color={SEAT_COLORS.person} />
+      <People key="own" seats={own} color={SEAT_COLORS.mine} marked />
       {seats.map((s) => {
         const [r, i] = s.key.split('-').map(Number);
         const seat = layout.rows[r]?.seats[i];

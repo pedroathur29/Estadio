@@ -47,7 +47,7 @@ export function OrderAside({ children, title = 'Seu pedido' }) {
 /** Flat seat map: the keyboard-friendly alternative to the 3D picker, and its fallback. */
 function SeatMap({ failed }) {
   const plan = useSeatPlan(BLOCK);
-  const { matchId, sector, layout, taken, mine, maxLen, blocks, block, showBlock, freeInBlock, seats, toggleSeat } = plan;
+  const { matchId, sector, layout, taken, mine, maxLen, blocks, block, showBlock, freeInBlock, seats, toggleSeat, noteTaken } = plan;
   const go = useStore((s) => s.go);
   // roving tab stop: the whole map is one Tab entry, arrows move between free seats
   const [cursor, setCursor] = useState(null);
@@ -158,7 +158,7 @@ function SeatMap({ failed }) {
                           setCursor(key);
                           setLooking(`${info.label}, ${state}`);
                         }}
-                        onClick={() => !isTaken && toggleSeat(info)}
+                        onClick={() => (isTaken ? noteTaken(info, mine.has(key)) : toggleSeat(info))}
                       >
                         {isSel ? '✓' : ''}
                       </button>,
@@ -206,6 +206,7 @@ function SeatMap({ failed }) {
         </div>
 
         <div className="seat-bar">
+          <p className="seat-notice" role="status">{plan.notice}</p>
           <div className="seat-bar-info">
             <span>
               {seats.length} de {plan.qty} assento{plan.qty > 1 ? 's' : ''}
