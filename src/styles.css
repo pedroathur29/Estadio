@@ -625,7 +625,7 @@ kbd { font-family: var(--font); font-size: 12px; font-weight: 600; color: var(--
 .pick-tools { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; align-items: center; }
 /* head and shoulders: someone is sitting there; diamond: yours */
 .sw.busy { position: relative; width: 12px; height: 13px; border-radius: 0; }
-.sw.busy::before, .sw.busy::after { content: ''; position: absolute; background: #d5dae3; }
+.sw.busy::before, .sw.busy::after { content: ''; position: absolute; background: #8a92a3; }
 .sw.busy::before { left: 3px; top: 0; width: 6px; height: 6px; border-radius: 50%; }
 .sw.busy::after { left: 1px; bottom: 0; width: 10px; height: 6px; border-radius: 5px 5px 1px 1px; }
 .sw.mine { background: #16a06a; border: 1px solid #fff; transform: rotate(45deg); }

@@ -121,6 +121,26 @@ export function makeRibbonTexture() {
   return tex;
 }
 
+/** Small dark sign with white text; `ratio` is its width divided by its height. */
+export function makeSignTexture(text, ratio) {
+  const c = document.createElement('canvas');
+  c.height = 64;
+  c.width = Math.round(c.height * ratio);
+  const g = c.getContext('2d');
+  g.fillStyle = 'rgba(10,16,34,0.9)';
+  g.beginPath();
+  g.roundRect(2, 2, c.width - 4, c.height - 4, 12);
+  g.fill();
+  g.fillStyle = '#ffffff';
+  g.font = `800 ${text.length > 2 && ratio < 2 ? 40 : 50}px "Barlow Condensed", "Arial Narrow", sans-serif`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(text, c.width / 2, c.height / 2 + 3);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 export function makeLabelTexture(text, color = '#c8ff2e') {
   const c = document.createElement('canvas');
   c.width = 256;

@@ -4,6 +4,7 @@ import { OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
 import Stadium, { CLEAR_GLASS } from './Stadium';
 import SeatPicker from './SeatPicker';
+import SeatGuides, { PITCH_AHEAD } from './SeatGuides';
 import { useStore } from '../store';
 import { SECTOR_BY_ID, framing, seatLayout, viewpoint } from '../data/sectors';
 import { prefersReducedMotion } from '../lib/motion';
@@ -37,27 +38,32 @@ const SEAT_ELEVATION = { lower: 0.74, upper: 0.66, box: 0.95 };
 function blockFraming(sector, from, count, size, fov, insets) {
   const rows = seatLayout(sector).rows.map((row) => row.seats.slice(from, from + count)).filter((r) => r.length);
   if (!rows.length) return framing(sector);
-  const box = new THREE.Box3();
-  let width = 0;
-  rows.forEach((row) => {
-    row.forEach((s) => box.expandByPoint(new THREE.Vector3(s.x, s.y + 0.6, s.z)));
-    const first = row[0];
-    const last = row[row.length - 1];
-    width = Math.max(width, Math.hypot(last.x - first.x, last.z - first.z) + 1.5);
-  });
-  const centre = box.getCenter(new THREE.Vector3());
+  const seats = rows.flat().map((s) => new THREE.Vector3(s.x, s.y + 0.6, s.z));
+  const centre = new THREE.Box3().setFromPoints(seats).getCenter(new THREE.Vector3());
   const middle = rows[Math.floor(rows.length / 2)];
   const { rot } = middle[Math.floor(middle.length / 2)];
   const elevation = SEAT_ELEVATION[sector.tier];
-  const front = rows[0][0];
-  const back = rows[rows.length - 1][0];
-  const depth = Math.hypot(back.x - front.x, back.z - front.z);
-  const height = depth * Math.sin(elevation) + (back.y - front.y) * Math.cos(elevation) + 3;
+  // the screen's vertical axis, in the world: up the stand and away from the pitch side
+  const up = new THREE.Vector3(Math.sin(rot) * Math.sin(elevation), Math.cos(elevation), Math.cos(rot) * Math.sin(elevation));
+  // what has to fit from bottom to top: every seat (curved stands dip at the ends) plus the room in
+  // front of row A for the seat numbers and the pitch sign
+  const row = rows[0];
+  const signs = [row[0], row[Math.floor(row.length / 2)], row[row.length - 1]].map(
+    (s) => new THREE.Vector3(s.x - Math.sin(s.rot) * PITCH_AHEAD, s.y + 0.4, s.z - Math.cos(s.rot) * PITCH_AHEAD),
+  );
+  const levels = [...seats, ...signs].map((p) => p.clone().sub(centre).dot(up));
+  const low = Math.min(...levels);
+  const high = Math.max(...levels);
+  const height = high - low + 3;
+  centre.addScaledVector(up, (low + high) / 2);
+  // across, one row is what must fit (plus its letters): on curves each row's block sits a little
+  // further along, and fitting all of them at once would shrink the seats
+  const width = Math.max(...rows.map((r) => Math.hypot(r[r.length - 1].x - r[0].x, r[r.length - 1].z - r[0].z))) + 3;
 
   const mobile = size.width <= 860;
   const freeW = size.width - (mobile ? 20 : 480);
   // on small screens the page says how much the top bar and the order sheet really cover
-  const freeH = mobile ? (insets ? size.height - insets.top - insets.bottom - 56 :size.height * 0.32) : size.height - 230;
+  const freeH = mobile ? (insets ? size.height - insets.top - insets.bottom - 28 : size.height * 0.32) : size.height - 230;
   const focal = size.height / (2 * Math.tan(THREE.MathUtils.degToRad(fov) / 2));
   const distance = Math.max(12, (width * focal) / freeW, (height * focal) / Math.max(200, freeH));
   const flat = distance * Math.cos(elevation);
@@ -177,11 +183,11 @@ function CameraRig() {
     const panelOpen = sectorId && (cameraMode === 'sector' || cameraMode === 'seats');
     const mobile = size.width <= 860;
     if (panelOpen) {
-      // a little low in the free area: the tags of chosen seats float above the back row
-      const seatsY = insets ? (insets.bottom - insets.top) / 2 - 16 : size.height * 0.18;
+      const seatsY = insets ? (insets.bottom - insets.top) / 2 : size.height * 0.18;
       shiftGoal.current = mobile
         ? { x: 0, y: cameraMode === 'seats' ? seatsY : size.height * 0.26 }
-        : { x: Math.min(200, size.width * 0.2), y: 0 };
+        // on large screens the block picker and legend take more room below than the top bar does above
+        : { x: Math.min(200, size.width * 0.2), y: cameraMode === 'seats' ? 36 : 0 };
     } else {
       // the sector list covers the left side of the overview: centre the stadium in what is left
       shiftGoal.current = { x: cameraMode === 'overview' && !mobile ? -Math.min(150, size.width * 0.1) : 0, y: 0 };
@@ -417,6 +423,7 @@ export const ExplorerCanvas = memo(function ExplorerCanvas({ matchId, onContextL
       <Suspense fallback={null}>
         <Stadium matchId={matchId} interactive picking={picking} />
         {picking && <SeatPicker matchId={matchId} sectorId={picking} />}
+        {picking && <SeatGuides sectorId={picking} />}
       </Suspense>
       <OrbitControls makeDefault enableDamping dampingFactor={0.08} />
       <CameraRig />

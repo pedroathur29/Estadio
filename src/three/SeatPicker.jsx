@@ -11,8 +11,9 @@ import { makeLabelTexture } from './textures';
 import { PALETTE } from './Stadium';
 
 export const SEAT_COLORS = {
-  taken: new THREE.Color('#9097a3'),
-  person: new THREE.Color('#d5dae3'),
+  // occupied seats recede (dark grey), so the free ones are what stands out
+  taken: new THREE.Color('#525969'),
+  person: new THREE.Color('#8a92a3'),
   mine: new THREE.Color('#16a06a'),
   hover: new THREE.Color('#ffffff'),
 };
