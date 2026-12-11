@@ -4,7 +4,8 @@ import { MATCH_BY_ID, TEAMS, VENUE, matchAvailability, sectorStatus } from '../d
 import { GATES_OPEN_MS, gateFor, recentForm } from '../data/content';
 import { SECTORS } from '../data/sectors';
 import { downloadEvent } from '../lib/calendar';
-import { fmtLong, fmtTime, money } from '../lib/format';
+import { fmtLong, fmtTime } from '../lib/format';
+import { usePrice } from '../lib/usePrice';
 import { useStore } from '../store';
 
 const TIERS = [
@@ -36,6 +37,7 @@ export default function MatchPage() {
   const openMatch = useStore((s) => s.openMatch);
   const buySector = useStore((s) => s.buySector);
   const go = useStore((s) => s.go);
+  const { price, note } = usePrice();
   const m = MATCH_BY_ID[id];
   if (!m) return null;
   const home = TEAMS[m.home];
@@ -80,6 +82,7 @@ export default function MatchPage() {
               <h2 id="precos">Preços por setor</h2>
               <p className={`status status-${status.tone}`}>{status.label}</p>
             </div>
+            <p className="fine price-note">Preço de um ingresso inteiro, {note}. A meia-entrada é escolhida junto do lugar.</p>
             {TIERS.map(([tier, title]) => (
               <table className="price-table" key={tier}>
                 <caption>{title}</caption>
@@ -106,7 +109,7 @@ export default function MatchPage() {
                             <i style={{ width: `${Math.round(st.ratio * 100)}%` }} className={st.ratio < 0.15 ? 'low' : ''} />
                           </span>
                         </td>
-                        <td className="pt-price">{money(st.price)}</td>
+                        <td className="pt-price">{price(st.price)}</td>
                         <td className="pt-buy">
                           <button className="btn btn-outline" disabled={st.soldOut} onClick={() => buySector(m.id, s.id)}>
                             {st.soldOut ? 'Esgotado' : 'Escolher'}

@@ -6,7 +6,7 @@ import { webglAccelerated } from '../lib/webgl';
 const HeroCanvas = lazy(() => import('../three/StadiumCanvas').then((m) => ({ default: m.HeroCanvas })));
 
 /** True once the page has loaded and the browser has had an idle moment. */
-function useAfterLoadIdle() {
+export function useAfterLoadIdle() {
   const [idle, setIdle] = useState(false);
   useEffect(() => {
     let idleId;
@@ -27,7 +27,7 @@ function useAfterLoadIdle() {
 }
 
 /** True while the element is on screen and the tab is visible. */
-function useOnScreen(ref) {
+export function useOnScreen(ref) {
   const [inView, setInView] = useState(false);
   const [tabVisible, setTabVisible] = useState(() => !document.hidden);
   useEffect(() => {
@@ -50,7 +50,7 @@ function useOnScreen(ref) {
  * Decorative 3D stadium behind the home hero. It is built only after the first content is out
  * and only if visible; without GPU-backed WebGL (or on failure) the gradient background remains.
  */
-export default function HeroStage({ matchId }) {
+export default function HeroStage({ matchId, story, highlight = null, onSlow }) {
   const ref = useRef(null);
   const idle = useAfterLoadIdle();
   const active = useOnScreen(ref);
@@ -66,7 +66,7 @@ export default function HeroStage({ matchId }) {
       {mounted && (
         <ErrorBoundary fallback={null}>
           <Suspense fallback={null}>
-            <HeroCanvas matchId={matchId} active={active} onDrawn={() => setDrawn(true)} />
+            <HeroCanvas matchId={matchId} active={active} story={story} highlight={highlight} onSlow={onSlow} onDrawn={() => setDrawn(true)} />
           </Suspense>
         </ErrorBoundary>
       )}

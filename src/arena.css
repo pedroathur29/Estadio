@@ -1,0 +1,443 @@
+/* ── Home: the address on the arena ────────────────────
+   Poster, plan, sector, seat and ticket, then the games, membership and match day. */
+.arena { font-size: 16px; line-height: 1.45; }
+:where(.arena) :where(ul, ol) { margin: 0; padding: 0; }
+.arena button.cta, .arena button.more { border: 0; font-family: var(--font); cursor: pointer; }
+.arena {
+  --night: #0a1022;
+  --yellow: #ffc21a;
+  --ink: #111a33;
+  --h-paper: #e6e9e3; /* cooler than the app's, on purpose */
+  --h-white: #f7f8f5;
+  --h-muted: #aab4cf;
+}
+:where(.arena) * { box-sizing: border-box; margin: 0; padding: 0; }
+.arena { background: var(--night); color: var(--h-white); font-family: var(--font); line-height: 1.45; }
+
+.arena a:focus-visible { outline: 3px solid var(--yellow); outline-offset: 3px; }
+.arena canvas { pointer-events: none; }
+.arena dt, .arena .a-label, .arena .score > span, .arena .boards span { font-stretch: 125%; font-weight: 700; text-transform: uppercase; font-size: 12px; letter-spacing: 0.04em; }
+
+.arena .scene { position: relative; min-height: max(100svh, 640px); isolation: isolate; container-type: inline-size; overflow-x: clip; }
+.arena .cta { display: inline-block; background: var(--yellow); color: var(--ink); font-weight: 800; font-size: 14px; padding: 12px 22px; text-decoration: none; text-align: center; }
+.arena .cta:hover { background: #ffd04a; }
+
+/* ── 1. the poster ── */
+.arena .poster { display: flex; flex-direction: column; justify-content: flex-end; }
+.arena .poster-stadium { position: absolute; top: 20px; left: 6cqi; width: 100cqi; height: 80%; z-index: 0; }
+.arena .poster-body { position: relative; z-index: 1; padding: 0 4cqi 24px; }
+.arena .when { display: flex; align-items: center; gap: 18px; margin-bottom: 20px; color: var(--h-muted); font-size: 14px; }
+.arena .when b { font-family: var(--font-display); font-weight: 900; font-size: clamp(56px, 6.5cqi, 92px); line-height: 0.9; color: var(--yellow); }
+.arena h1 { font-family: var(--font-display); font-weight: 900; text-transform: uppercase; line-height: 0.92; }
+.arena .team { display: flex; align-items: center; gap: 16px; min-width: 0; }
+.arena .team .crest { flex: none; }
+.arena h1 i { font-style: normal; color: var(--yellow); }
+/* the stadium is the picture, the fixture is one line */
+.arena .poster-body { text-shadow: 0 2px 16px var(--night); }
+.arena .line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; font-size: clamp(24px, 2.6cqi, 38px); }
+.arena .line .team { gap: 10px; }
+.arena .line .crest { width: 0.9em; height: 1em; }
+
+.arena .buybar { position: relative; z-index: 2; display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 16px 32px; padding: 18px 4cqi; border-top: 4px solid var(--yellow); background: var(--night); }
+.arena .from { font-size: 13px; color: var(--h-muted); }
+.arena .from b { font-family: var(--font-display); font-size: 28px; font-weight: 800; color: var(--h-white); margin-inline: 6px; vertical-align: -4px; }
+
+.arena .boards { display: flex; overflow: hidden; background: #000; border-block: 1px solid #2a3350; }
+.arena .boards span { flex: none; padding: 10px 28px; white-space: nowrap; }
+.arena .boards span:nth-child(odd) { color: var(--yellow); }
+
+/* ── 3. the plan ── */
+.arena .plan { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); grid-template-rows: auto 1fr; }
+.arena .score { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr auto 1fr; align-items: stretch; background: var(--yellow); color: var(--ink); }
+.arena .score > span { display: flex; align-items: center; gap: 10px; padding: 8px 4cqi; font-size: 18px; }
+.arena .score > span:last-child { justify-content: flex-end; }
+.arena .score b { background: var(--night); color: var(--h-white); font-family: var(--font-display); font-weight: 900; font-size: 34px; padding: 4px 26px; }
+.arena .plan-stage { grid-column: 2; grid-row: 2; position: relative; min-height: 0; }
+.arena .plan-canvas { position: absolute; inset: 18% 10%; }
+.arena .compass { position: absolute; font-family: var(--font-display); font-weight: 900; font-size: clamp(40px, 4.5cqi, 64px); line-height: 1; }
+.arena .compass-N { top: 1%; left: 50%; translate: -50% 0; }
+.arena .compass-S { bottom: 1%; left: 50%; translate: -50% 0; }
+.arena .compass-O { left: 2%; top: 50%; translate: 0 -50%; }
+.arena .compass-L { right: 3%; top: 50%; translate: 0 -50%; color: var(--yellow); }
+.arena .a-count { grid-column: 1; grid-row: 2; align-self: end; padding: 0 0 9% 4cqi; }
+.arena .a-count b { display: block; font-family: var(--font-display); font-weight: 900; font-size: clamp(64px, 8cqi, 128px); line-height: 0.88; color: var(--yellow); font-variant-numeric: tabular-nums; }
+.arena .a-count p { font-family: var(--font-display); font-weight: 700; font-size: clamp(20px, 1.8cqi, 28px); line-height: 1.15; text-transform: uppercase; max-width: 14em; margin-top: 12px; text-wrap: balance; }
+
+/* ── 6. the seat becomes the ticket ── */
+.arena .address { background: var(--h-paper); color: var(--ink); display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: 4cqi; align-items: center; align-content: center; padding: 64px 4cqi; }
+.arena .address h2 { font-family: var(--font-display); font-weight: 900; text-transform: uppercase; font-size: clamp(34px, 4cqi, 60px); line-height: 0.92; text-wrap: balance; align-self: end; }
+.arena .pass { display: grid; grid-template-columns: minmax(0, 1fr) 260px; background: var(--h-white); box-shadow: 0 30px 50px -20px rgba(17, 26, 51, 0.45); }
+.arena .pass-view { grid-column: 1 / -1; position: relative; aspect-ratio: 21 / 10; background: #05070d; }
+.arena .pass-view p { position: absolute; left: 0; bottom: 0; background: var(--night); color: var(--h-white); padding: 8px 16px; font-size: 13px; }
+.arena .pass-where { display: grid; grid-template-columns: auto 1fr; }
+.arena .pass-where div { padding: 20px 28px; }
+.arena .pass-where dd { font-family: var(--font-display); font-weight: 900; text-transform: uppercase; line-height: 0.9; }
+.arena .gate { background: var(--yellow); text-align: center; }
+.arena .gate dd { font-size: clamp(64px, 6cqi, 96px); }
+.arena .sector { align-self: center; }
+.arena .sector dd { font-size: clamp(32px, 3.2cqi, 48px); text-wrap: balance; padding-top: 6px; }
+.arena .pass-stub { border-left: 2px dashed #9aa3b8; padding: 22px; display: flex; flex-direction: column; justify-content: space-between; gap: 16px; }
+.arena .pass-stub p { display: grid; }
+.arena .pass-stub b { font-family: var(--font-display); font-weight: 900; font-size: 34px; line-height: 1; margin-top: 8px; }
+.arena .pass-stub small { font-size: 12px; }
+
+@media (max-width: 800px) {
+  .arena .poster { min-height: max(100svh, 680px); }
+  .arena .poster-stadium { left: -22cqi; width: 144cqi; height: 42%; top: 56px; }
+  .arena .poster-body { padding-bottom: 16px; }
+  .arena .buybar { grid-template-columns: 1fr; gap: 8px; }
+  .arena .buybar .a-label { display: none; }
+  .arena .line { flex-direction: column; align-items: flex-start; }
+  .arena .line i { display: none; }
+  .arena .address h2 { align-self: start; }
+  .arena .score { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+  .arena .score > span { padding-inline: 8px; }
+  .arena .score b { font-size: 28px; padding-inline: 12px; }
+  .arena .plan-canvas { inset: 14% 12%; }
+  .arena .plan { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; height: max(100svh, 560px); min-height: 0; }
+  .arena .a-count b { font-size: 68px; }
+  .arena .a-count p { font-size: 20px; }
+  .arena .compass { font-size: 44px; }
+  .arena .plan-stage, .arena .a-count { grid-column: 1; }
+  .arena .a-count { grid-row: 3; padding: 0 16px 24px; }
+  .arena .address { grid-template-columns: minmax(0, 1fr); align-content: start; gap: 24px; padding: 40px 16px; }
+  .arena .pass { grid-template-columns: minmax(0, 1fr); }
+  .arena .pass-view { aspect-ratio: 4 / 3; }
+  .arena .pass-where div { padding: 16px; }
+  .arena .pass-stub { border-left: 0; border-top: 2px dashed #9aa3b8; }
+}
+
+@media (max-width: 800px) and (max-height: 700px) {
+  .arena .poster { min-height: max(100svh, 600px); }
+  .arena .poster-stadium { height: 34%; }
+}
+
+/* ── the passage from poster to plan ── */
+.arena .track { height: 620svh; }
+.arena .a-stage { position: sticky; top: 0; height: 100svh; overflow: hidden; }
+.arena .stage-canvas { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+.arena .a-stage > .scene { position: absolute; inset: 0; height: 100%; min-height: 0; }
+.arena .a-stage > .plan { pointer-events: none; }
+.arena .a-stage [data-slot], .arena .a-stage [data-to] { visibility: hidden; }
+.arena [data-slot], .arena [data-to] { display: flex; }
+/* the same line height at both ends, so a piece scales to exactly the size of its slot */
+.arena [data-to='time'] { line-height: 0.9; }
+.arena .score .team { line-height: 0.92; }
+.arena .score .team { font-family: var(--font-display); font-weight: 900; text-transform: uppercase; font-size: clamp(17px, 2cqi, 28px); gap: 0.35em; white-space: nowrap; }
+.arena .score .team .crest { width: 0.9em; height: 1em; }
+.arena .line .team { gap: 0.35em; white-space: nowrap; }
+
+.arena .mover { position: absolute; top: 0; left: 0; z-index: 4; transform-origin: 0 0; pointer-events: none; will-change: transform; font-family: var(--font-display); font-weight: 900; text-transform: uppercase; line-height: 0.9; }
+.arena .mover-time { font-size: clamp(56px, 6.5vw, 92px); color: var(--yellow); }
+.arena .mover-team { display: flex; font-size: clamp(24px, 2.6vw, 38px); line-height: 0.92; color: color-mix(in srgb, var(--ink) calc(var(--band, 0) * 100%), var(--h-white)); }
+.arena .mover-team .team { gap: 0.35em; white-space: nowrap; }
+.arena .mover-team .crest { width: 0.9em; height: 1em; }
+
+/* what leaves with the poster */
+.arena .a-stage .when > span, .arena .a-stage .line i, .arena .a-stage .buybar, .arena .a-stage .boards { opacity: calc(1 - var(--out, 0)); }
+.arena .a-stage .buybar { transform: translateY(calc(var(--out, 0) * 40px)); }
+
+.arena .a-stage .poster-body { text-shadow: none; }
+
+/* what arrives with the plan */
+/* the scoreboard forms around the time and the teams, then climbs to the top with them */
+.arena .a-stage .score, .arena .a-stage .score b { background: none; }
+.arena .band { position: absolute; top: 0; left: 0; z-index: 3; opacity: var(--band, 0); pointer-events: none; }
+.arena .band-board { background: var(--yellow); }
+.arena .band-chip { background: var(--night); }
+
+@media (max-width: 480px) {
+  .arena .score .team { font-size: 15px; gap: 0.25em; }
+  .arena .score > span { padding-inline: 6px; }
+  .arena .score b { font-size: 24px; padding-inline: 8px; }
+}
+
+/* ── 4 and 5: the sector and the seat ── */
+.arena .sector-scene { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); padding-top: 56px; }
+.arena .sector-view { grid-column: 2; grid-row: 1; position: relative; min-height: 360px; margin: 4% 4% 4% 0; }
+.arena .sector-copy { text-shadow: 0 2px 18px var(--night), 0 0 6px var(--night); grid-column: 1; grid-row: 1; align-self: end; padding: 0 0 9% 4cqi; }
+.arena .sector-copy h2 { font-family: var(--font-display); font-weight: 900; text-transform: uppercase; font-size: clamp(36px, 4.5cqi, 68px); line-height: 0.95; text-wrap: balance; }
+.arena .gate-line { display: flex; align-items: center; gap: 14px; margin-top: 18px; font-stretch: 125%; font-weight: 700; text-transform: uppercase; font-size: 12px; }
+.arena .gate-line b { text-shadow: none; background: var(--yellow); color: var(--ink); font-family: var(--font-display); font-weight: 900; font-size: 44px; line-height: 1; padding: 4px 16px; font-stretch: normal; }
+.arena .sector-price { margin-top: 12px; display: flex; align-items: baseline; gap: 10px; }
+.arena .sector-price b { font-family: var(--font-display); font-weight: 900; font-size: clamp(34px, 3cqi, 48px); line-height: 1; color: var(--yellow); font-variant-numeric: tabular-nums; }
+.arena .sector-price small { color: var(--h-muted); font-size: 13px; }
+.arena .sides { display: flex; gap: 8px; margin-top: 20px; }
+.arena .sides button { width: 52px; height: 52px; font-family: var(--font-display); font-weight: 900; font-size: 26px; color: var(--h-white); background: var(--night); border: 2px solid #52607f; cursor: pointer; }
+.arena .sides button[aria-pressed='true'] { background: var(--yellow); border-color: var(--yellow); color: var(--ink); }
+.arena .sides button:focus-visible { outline: 3px solid var(--yellow); outline-offset: 3px; }
+.arena .seat-scene { display: flex; align-items: flex-end; }
+.arena .seat-scene p { background: var(--night); color: var(--h-white); font-family: var(--font-display); font-weight: 800; text-transform: uppercase; font-size: clamp(22px, 3cqi, 40px); line-height: 1.1; padding: 12px 20px; margin: 0 0 4cqi 4cqi; }
+
+/* ── the stage layers: paper, then the picture, then the words ── */
+.arena .a-stage .a-sheet { position: absolute; inset: 0; z-index: 1; background: var(--h-paper); opacity: var(--sheet, 0); }
+.arena .a-stage .stage-canvas { z-index: 2; }
+.arena .a-stage > .scene { z-index: 3; pointer-events: none; visibility: hidden; overflow: hidden; }
+.arena .a-stage > .poster, .arena .a-stage > .plan { visibility: visible; }
+.arena .a-stage .band { z-index: 4; opacity: calc(var(--band, 0) * (1 - var(--gone, 0))); }
+.arena .a-stage .mover { z-index: 5; opacity: calc(1 - var(--gone, 0)); }
+.arena .a-stage .score { opacity: calc(1 - var(--gone, 0)); }
+.arena .a-stage .score b { opacity: 1; }
+.arena .a-stage .address { background: none; align-content: center; }
+.arena .a-stage .pass { background: none; box-shadow: 0 30px 50px -20px rgba(17, 26, 51, calc(var(--ticket, 0) * 0.45)); }
+.arena .a-stage .pass-view { background: none; }
+.arena .a-stage .pass-where, .arena .a-stage .pass-stub { background: var(--h-white); }
+.arena .a-stage .pass-view p, .arena .a-stage .pass-where, .arena .a-stage .pass-stub { opacity: var(--ticket, 0); }
+
+/* only the scene on screen can be clicked or reached with the keyboard */
+.arena .a-stage:not([data-phase='poster']) .buybar { visibility: hidden; }
+.arena .a-stage[data-phase='poster'] > .poster .buybar { pointer-events: auto; }
+.arena .a-stage[data-phase='sector'] > .sector-scene, .arena .a-stage[data-phase='seat'] > .seat-scene, .arena .a-stage[data-phase='ticket'] > .address, .arena .a-stage[data-phase='seat'] > .sector-scene { visibility: visible; }
+.arena .a-stage[data-phase='sector'] .sides button, .arena .a-stage[data-phase='ticket'] .pass .cta { pointer-events: auto; }
+
+@media (max-width: 800px) {
+  .arena .sector-scene { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; padding-top: 48px; height: max(100svh, 560px); }
+  .arena .sector-view { grid-column: 1; grid-row: 1; min-height: 0; margin: 8px; }
+  .arena .sector-copy { grid-row: 2; padding: 0 16px 20px; }
+  .arena .sector-copy h2 { font-size: 44px; }
+  .arena .gate-line { margin-top: 10px; }
+  .arena .gate-line b { font-size: 30px; }
+  .arena .sides { margin-top: 12px; }
+  .arena .sides button { width: 48px; height: 48px; }
+  .arena .a-stage .address { padding: 16px; gap: 12px; }
+  .arena .a-stage .address h2 { font-size: 34px; }
+  .arena .a-stage .pass-view { aspect-ratio: auto; height: clamp(120px, 26svh, 280px); }
+  .arena .a-stage .pass-where div { padding: 10px 16px; }
+  .arena .a-stage .gate dd { font-size: 64px; }
+  .arena .a-stage .sector dd { font-size: 32px; }
+  .arena .a-stage .pass-stub { padding: 12px 16px; gap: 8px; }
+  .arena .a-stage .pass-stub b { font-size: 32px; margin-top: 4px; }
+  .arena .a-stage .pass-stub .cta { padding: 12px; }
+}
+.arena .sides button { text-shadow: none; }
+.arena .ground { display: block; width: 100%; height: 100%; }
+/* between phone and desktop the ticket is too narrow for its large type */
+@media (min-width: 801px) and (max-width: 1100px) {
+  .arena .pass { grid-template-columns: minmax(0, 1fr) 190px; }
+  .arena .pass-where div { padding: 16px; }
+  .arena .gate dd { font-size: 72px; }
+  .arena .sector dd { font-size: 36px; }
+  .arena .pass-stub { padding: 16px; }
+  .arena .pass-stub b { font-size: 32px; }
+  .arena .pass-stub .cta { padding: 12px; }
+}
+/* a phone on its side: keep the stadium above the words, not behind them */
+@media (min-width: 801px) and (max-height: 559px), (orientation: landscape) and (max-height: 559px) {
+  .arena .poster-stadium { height: 52%; }
+}
+.arena .pass { width: 100%; max-width: 760px; }
+
+
+.arena .season { background: var(--night); color: var(--h-white); container-type: inline-size; padding-bottom: 80px; }
+.arena .season-head { padding: 56px max(4cqi, calc((100% - 1120px) / 2)) 24px; }
+.arena .season-head h2 { font-family: var(--font-display); font-weight: 900; text-transform: uppercase; font-size: clamp(34px, 4vw, 56px); line-height: 1; text-wrap: balance; }
+.arena .season-head > p { color: var(--h-muted); margin-top: 8px; }
+.arena .season-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px 24px; margin-top: 32px; }
+.arena .season-filters .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-right: auto; }
+.arena .season-filters button:not(.cta), .arena .season-filters input, .arena .season-filters select { font: 600 14px var(--font); color: var(--h-white); background: var(--night); border: 1px solid #52607f; padding: 0 14px; height: 44px; border-radius: 0; }
+.arena .season-filters button { cursor: pointer; }
+.arena .season-filters button[aria-pressed='true'] { background: var(--h-white); border-color: var(--h-white); color: var(--ink); }
+.arena .season-filters label { display: grid; gap: 4px; font-size: 12px; color: var(--h-muted); }
+.arena .season :focus-visible { outline: 3px solid var(--yellow); outline-offset: 3px; }
+
+.arena .matches { list-style: none; border-bottom: 1px solid #2a3350; }
+.arena .match { display: grid; grid-template-columns: 88px minmax(0, 1fr) 200px 150px; align-items: center; gap: 24px; padding: 16px max(4cqi, calc((100% - 1120px) / 2)); border-top: 1px solid #2a3350; }
+.arena .match-date { font-family: var(--font-display); font-weight: 900; text-transform: uppercase; line-height: 1; }
+.arena .match-date b { display: block; font-size: 48px; line-height: 0.85; font-variant-numeric: tabular-nums; }
+.arena .match-date span { display: block; margin-top: 4px; font-size: 15px; color: var(--h-muted); }
+.arena .match h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; font-family: var(--font-display); font-weight: 900; text-transform: uppercase; font-size: 26px; line-height: 1; }
+.arena .match h3 span { display: flex; align-items: center; gap: 10px; }
+.arena .match h3 i { font-style: normal; color: var(--yellow); }
+.arena .match h3 .crest { flex: none; width: 0.85em; height: 0.95em; }
+.arena .match-comp { margin-top: 6px; font-size: 13px; color: var(--h-muted); }
+.arena .match-soon { margin-bottom: 6px; font-weight: 800; font-size: 13px; }
+.arena .match-fill p { font-size: 13px; color: var(--h-muted); }
+.arena .match-fill p b { display: block; font-size: 16px; color: var(--h-white); }
+.arena .bar { display: block; height: 8px; margin-top: 8px; background: #263153; }
+.arena .bar i { display: block; height: 100%; background: var(--yellow); }
+.arena .match-buy p { font-size: 12px; color: var(--h-muted); }
+.arena .match-buy b { display: block; font-family: var(--font-display); font-weight: 900; font-size: 28px; line-height: 1.1; color: var(--h-white); }
+.arena .match-buy button { width: 100%; cursor: pointer; font-family: var(--font); display: block; text-align: center; margin-top: 6px; padding: 8px 14px; border: 2px solid var(--yellow); color: var(--h-white); font-weight: 800; font-size: 14px; text-decoration: none; }
+.arena .match-buy button:hover { background: var(--yellow); color: var(--ink); }
+
+/* the next match: the same line, painted yellow */
+.arena .match.is-next { background: var(--yellow); color: var(--ink); padding-block: 22px; border-top-color: var(--yellow); }
+.arena .is-next .match-date span, .arena .is-next .match-comp, .arena .is-next .match-fill p, .arena .is-next .match-fill p b, .arena .is-next .match-buy p, .arena .is-next .match-buy b, .arena .is-next h3 i { color: var(--ink); }
+.arena .is-next .bar { background: rgba(17, 26, 51, 0.18); }
+.arena .is-next .bar i { background: var(--ink); }
+.arena .is-next .match-buy button { background: var(--ink); border-color: var(--ink); color: var(--h-white); }
+.arena .season .is-next :focus-visible { outline-color: var(--ink); }
+
+.arena .none { padding: 40px max(4cqi, calc((100% - 1120px) / 2)); border-block: 1px solid #2a3350; }
+.arena .none p { color: var(--h-muted); margin: 8px 0 20px; }
+.arena .none button { border: 0; font: 800 15px var(--font); cursor: pointer; }
+
+@media (max-width: 900px) {
+  .arena .season-head { padding: 48px 16px 24px; }
+  .arena .season-filters .tabs { margin-right: 0; width: 100%; }
+  .arena .season-filters label { flex: 1 1 140px; }
+  .arena .season-filters input, .arena .season-filters select { width: 100%; }
+  .arena .match, .arena .match.is-next { grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 24px 16px; }
+  .arena .match-date { display: flex; align-items: baseline; gap: 10px; }
+  .arena .match-date b { font-size: 40px; }
+  .arena .match-date span { margin: 0; font-size: 20px; }
+  .arena .match h3 { font-size: 24px; }
+  .arena .match h3 > span { width: 100%; }
+  .arena .match h3 i { display: none; }
+}
+
+@media (max-width: 1200px) {
+  .arena .match h3 > span { width: 100%; }
+  .arena .match h3 i { display: none; }
+}
+
+.arena .member, .arena .day { color: var(--ink); padding: 64px max(32px, calc((100% - 1120px) / 2)); container-type: inline-size; }
+.arena .member { background: var(--h-paper); }
+.arena .day { background: var(--yellow); }
+.arena .member h2, .arena .day h2 { font-family: var(--font-display); font-weight: 900; text-transform: uppercase; font-size: clamp(34px, 4vw, 56px); line-height: 1; text-wrap: balance; }
+.arena .a-lead { max-width: 60ch; margin-top: 14px; }
+.arena .member :focus-visible, .arena .day :focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+
+.arena .member ul { list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 40px; background: var(--h-white); }
+.arena .member li { padding: 24px; border-left: 2px dashed #9aa3b8; }
+.arena .member li:first-child { border-left: 0; }
+.arena .member li.is-best { background: var(--night); color: var(--h-white); }
+.arena .member h3 { font-family: var(--font-display); font-weight: 900; text-transform: uppercase; font-size: 24px; line-height: 1; }
+.arena .monthly { font-size: 14px; margin-top: 4px; }
+.arena .value { font-family: var(--font-display); font-weight: 900; font-size: 48px; line-height: 1; margin-top: 16px; font-variant-numeric: tabular-nums; }
+.arena .saving { font-weight: 800; }
+.arena .is-best .saving, .arena .is-best .value { color: var(--yellow); }
+.arena .member li { text-align: center; }
+.arena .chair { display: block; width: min(100%, 120px); margin: 0 auto 8px; }
+.arena .tags { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 18px; }
+.arena .tags span { padding: 6px 10px; border: 1px solid currentColor; font-size: 13px; font-weight: 700; }
+
+.arena .day { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 56px; align-items: center; }
+.arena .day ol { list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 32px; }
+.arena .icon { display: block; width: 28px; height: 28px; margin-bottom: 8px; }
+.arena .day time { display: block; font-family: var(--font-display); font-weight: 900; font-size: 44px; line-height: 1; font-variant-numeric: tabular-nums; }
+.arena .day h3 { font-size: 14px; font-weight: 700; }
+.arena .side-pick { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.arena .side-pick button { height: 40px; min-width: 60px; padding: 0 12px; border: 2px solid var(--ink); background: none; color: var(--ink); font: 700 13px var(--font); cursor: pointer; }
+.arena .side-pick button[aria-pressed='true'] { background: var(--ink); color: var(--h-white); }
+.arena .map { display: block; width: 100%; max-width: 420px; height: auto; margin: 16px auto 0; }
+.arena .map text { font: 800 15px var(--font); fill: var(--ink); }
+.arena .gate circle { fill: var(--h-white); stroke: var(--ink); stroke-width: 2; }
+.arena .gate.on circle { fill: var(--yellow); stroke-width: 4; }
+.arena .map .gate.on text { font-size: 20px; }
+.arena .your-gate { margin-top: 8px; text-align: center; font-size: 14px; }
+.arena .your-gate b { display: block; font-family: var(--font-display); font-weight: 900; text-transform: uppercase; font-size: 28px; line-height: 1.1; }
+
+.arena .more { display: inline-block; margin-top: 32px; padding: 14px 24px; background: var(--ink); color: var(--h-white); font-weight: 800; text-decoration: none; }
+.arena .foot p { padding: 28px 4vw 40px; color: var(--h-muted); font-size: 14px; }
+
+@media (max-width: 800px) {
+  .arena .member, .arena .day { padding: 48px 16px; }
+  .arena .member ul, .arena .day { grid-template-columns: minmax(0, 1fr); }
+  .arena .day { gap: 32px; }
+  .arena .chair { width: 110px; }
+  .arena .member li { border-left: 0; border-top: 2px dashed #9aa3b8; padding: 22px 16px; }
+  .arena .member li:first-child { border-top: 0; }
+  .arena .value { margin-top: 12px; font-size: 44px; }
+}
+
+@media (max-width: 480px) {
+  .arena .day ol { gap: 8px; }
+  .arena .day time { font-size: 32px; }
+  .arena .day h3 { font-size: 12px; }
+}
+
+/* ── motion ──────────────────────────────
+   Entrances run on their own clock; only the camera and the passage follow the scroll. */
+.arena { --out-expo: cubic-bezier(0.16, 1, 0.3, 1); }
+
+/* the advertising boards run, as they do around a pitch */
+.arena .boards-run { display: flex; width: max-content; animation: boards-run 38s linear infinite; }
+@keyframes boards-run { to { transform: translateX(-50%); } }
+
+/* the poster: time, teams and the way to buy come up one after the other */
+.arena .a-stage .mover > *, .arena .a-stage .when > span, .arena .a-stage .line i, .arena .a-stage .buybar > *,
+.arena [data-hero]:not(.track) .poster-body > *, .arena [data-hero]:not(.track) .buybar > * { animation: come-up 1.1s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+.arena .mover-time > span { display: block; }
+.arena .a-stage .mover-time > span { animation-delay: 0.15s; }
+.arena .a-stage .when > span, .arena [data-hero]:not(.track) .poster-body > .line { animation-delay: 0.25s; }
+.arena .a-stage .mover[data-mover='home'] > * { animation-delay: 0.3s; }
+.arena .a-stage .line i { animation-delay: 0.36s; }
+.arena .a-stage .mover[data-mover='away'] > * { animation-delay: 0.42s; }
+.arena .buybar > * { animation-delay: 0.55s !important; }
+@keyframes come-up {
+  from { translate: 0 0.6em; opacity: 0; clip-path: inset(0 -20% 100% -20%); }
+  to { translate: 0 0; clip-path: inset(-30% -20% -30% -20%); }
+}
+
+/* in the journey each scene's pieces arrive in turn, and leave together */
+.arena .a-stage .sector-copy > *, .arena .a-stage .address h2, .arena .a-stage .pass-where > *, .arena .a-stage .pass-stub > *,
+.arena .a-stage .a-count > *, .arena .a-stage .compass, .arena .a-stage .seat-scene p {
+  transform: translateY(44px);
+  filter: opacity(0);
+  transition: transform 0.9s var(--out-expo), filter 0.5s ease;
+}
+.arena .a-stage[data-sector] .sector-copy > *,
+.arena .a-stage[data-ticket] .address h2, .arena .a-stage[data-ticket] .pass-where > *, .arena .a-stage[data-ticket] .pass-stub > *,
+.arena .a-stage[data-counted] .a-count > *, .arena .a-stage[data-counted] .compass,
+.arena .a-stage[data-seat] .seat-scene p { transform: none; filter: none; }
+.arena .a-stage .sector-copy > :nth-child(2), .arena .a-stage .pass-where > :nth-child(2), .arena .a-stage .a-count > :nth-child(2), .arena .a-stage .compass-L { transition-delay: 80ms; }
+.arena .a-stage .sector-copy > :nth-child(3), .arena .a-stage .pass-stub > :nth-child(1), .arena .a-stage .compass-S { transition-delay: 160ms; }
+.arena .a-stage .sector-copy > :nth-child(4), .arena .a-stage .pass-stub > :nth-child(2), .arena .a-stage .compass-O { transition-delay: 240ms; }
+
+/* further down the page */
+[data-rise='wait'] { opacity: 0; transform: translateY(56px); }
+[data-rise='in'] { transition: opacity 0.7s ease var(--delay), transform 1.1s cubic-bezier(0.16, 1, 0.3, 1) var(--delay); }
+.arena .bar i { transform-origin: left; transition: transform 1.2s var(--out-expo) 0.35s; }
+.arena [data-rise='wait'] .bar i { transform: scaleX(0); }
+
+/* answers to the pointer */
+.arena .cta, .arena .more, .arena .match-buy button, .arena .sides button, .arena .side-pick button { transition: transform 0.25s var(--out-expo), background-color 0.2s ease, color 0.2s ease; }
+.arena .cta:active, .arena .more:active, .arena .match-buy button:active, .arena .sides button:active, .arena .side-pick button:active { transform: scale(0.96); }
+@media (hover: hover) and (pointer: fine) {
+  .arena .match h3, .arena .chair { transition: transform 0.5s var(--out-expo); }
+  .arena .match:hover h3 { transform: translateX(10px); }
+  .arena .member li:hover .chair { transform: translateY(-8px) scale(1.06); }
+}
+
+/* ── bolder ───────────────────────────── */
+/* letters turn up one after the other */
+.arena .k .word { display: inline-block; white-space: nowrap; perspective: 600px; }
+.arena .k .ch { display: inline-block; transform-origin: 50% 100%; }
+.arena [data-rise='wait'] .ch, .arena [data-rise='wait'].ch { opacity: 0; transform: translateY(0.7em) rotateX(-100deg); }
+.arena [data-rise='in'] .ch { transition: transform 0.9s var(--out-expo) calc(var(--i) * 28ms), opacity 0.4s ease calc(var(--i) * 28ms); }
+.arena h2[data-rise] { opacity: 1; transform: none; }
+.arena .sector-copy .ch, .arena .a-stage[data-ticket] .address .ch { animation: letter-up 0.8s var(--out-expo) calc(var(--i) * 28ms) backwards; }
+@keyframes letter-up { from { opacity: 0; transform: translateY(0.7em) rotateX(-100deg); } }
+
+/* two crossed tapes of advertising */
+.arena .tapes { position: relative; height: 128px; overflow: hidden; }
+.arena .tapes .boards { position: absolute; left: -4%; width: 108%; top: 44px; box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45); transform: rotate(calc(-2.6deg + var(--speed, 0) * 2.5deg)); }
+.arena .tapes .boards + .boards { background: var(--yellow); border-color: var(--yellow); transform: rotate(calc(2.6deg - var(--speed, 0) * 2.5deg)); }
+.arena .tapes .boards + .boards span { color: var(--ink); }
+.arena .tapes .boards + .boards .boards-run { animation-direction: reverse; }
+
+/* lists lean into the scroll */
+.arena .matches, .arena .member ul { transform: skewY(calc(var(--speed, 0) * -2.4deg)); }
+
+/* each game swings down into its line */
+.arena .match[data-rise='wait'] { opacity: 0; transform: perspective(900px) translateY(70px) rotateX(-70deg); transform-origin: 50% 0; }
+.arena .match[data-rise='in'] { transform-origin: 50% 0; }
+
+/* the three plans are dealt from one pile, and follow the pointer */
+.arena .member li, .arena .arrival { transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition: transform 0.4s var(--out-expo), box-shadow 0.4s ease; }
+.arena .member li:hover { box-shadow: 0 24px 40px -18px rgba(17, 26, 51, 0.55); position: relative; z-index: 1; }
+@media (min-width: 801px) {
+  .arena .member li[data-rise='wait'] { opacity: 0; }
+  .arena .member li:nth-child(1)[data-rise='wait'] { transform: translate(104%, 60px) rotate(-10deg) scale(0.9); }
+  .arena .member li:nth-child(2)[data-rise='wait'] { transform: translateY(90px) rotate(3deg) scale(0.9); }
+  .arena .member li:nth-child(3)[data-rise='wait'] { transform: translate(-104%, 60px) rotate(11deg) scale(0.9); }
+}
+
+/* the stub is torn into place and a light crosses the gate */
+.arena .a-stage .pass-stub { transform: translateX(70px) rotate(8deg); transform-origin: 0 100%; transition: transform 0.9s var(--out-expo) 0.15s; }
+.arena .a-stage[data-ticket] .pass-stub { transform: none; }
+.arena .gate { position: relative; overflow: hidden; }
+.arena .a-stage[data-ticket] .gate::after { content: ''; position: absolute; inset: -20% auto -20% 0; width: 45%; background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.8), transparent); transform: translateX(-160%) skewX(-12deg); animation: shine 1.1s ease 0.7s forwards; pointer-events: none; }
+@keyframes shine { to { transform: translateX(340%) skewX(-12deg); } }
+

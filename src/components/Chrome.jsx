@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
-import { useStore } from '../store';
+import { stepTarget, useStore } from '../store';
 import { useAccount } from '../account';
+import { scrollBehavior } from '../lib/motion';
+import { FEATURED } from '../data/matches';
 
 export function Logo({ onClick }) {
   return (
@@ -28,6 +30,17 @@ export function Header({ transparent = false }) {
   const view = useStore((s) => s.view);
   const count = useAccount((s) => s.orders.reduce((n, o) => n + o.lines.length, 0));
   const [open, setOpen] = useState(false);
+  const openMatch = useStore((s) => s.openMatch);
+  // home only: once the poster has scrolled away, the header returns with the way to buy
+  const [past, setPast] = useState(false);
+
+  useEffect(() => {
+    const poster = transparent && document.querySelector('[data-hero]');
+    if (!poster || !window.IntersectionObserver) return undefined;
+    const observer = new IntersectionObserver(([e]) => setPast(!e.isIntersecting), { rootMargin: '-72px 0px 0px 0px' });
+    observer.observe(poster);
+    return () => observer.disconnect();
+  }, [transparent]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -39,16 +52,21 @@ export function Header({ transparent = false }) {
   const visit = ({ view: target, anchor }) => {
     setOpen(false);
     if (view !== target) go(target);
-    if (anchor) setTimeout(() => document.getElementById(anchor)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+    if (anchor) setTimeout(() => document.getElementById(anchor)?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' }), 60);
   };
 
   return (
-    <header className={`site-header night ${transparent && !open ? 'is-transparent' : ''}`}>
+    <header className={`site-header night ${past ? 'is-stuck' : transparent && !open ? 'is-transparent' : ''}`}>
       <div className="wrap header-inner">
         <Logo onClick={() => go('home')} />
         <span className="demo-chip" title="Projeto de portfólio: nenhuma venda ou pagamento é realizado">
           Demonstração
         </span>
+        {past && (
+          <button className="btn btn-primary header-buy" onClick={() => openMatch(FEATURED.id)}>
+            Comprar<span className="sr-only"> ingresso para o clássico</span>
+          </button>
+        )}
         <button className="menu-toggle" onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-controls="main-nav">
           <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
             <path d={open ? 'M6 6l12 12M18 6 6 18' : 'M4 7h16M4 12h16M4 17h16'} stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
@@ -99,16 +117,47 @@ export function Footer() {
   );
 }
 
+/** Small screens have no room for the four steps on the 3D screens: just where the buyer is. */
+export function StageTag({ step, name }) {
+  return (
+    <p className="stage-tag">
+      <span className="sr-only">Etapa {step} de 4: </span>
+      <strong>{name}</strong>
+      <span className="stage-dots" aria-hidden="true">
+        {[1, 2, 3, 4].map((n) => (
+          <i key={n} className={n <= step ? 'is-on' : ''} />
+        ))}
+      </span>
+    </p>
+  );
+}
+
 export function Steps({ current }) {
   const steps = ['Setor', 'Assentos', 'Resumo', 'Confirmação'];
+  const goStep = useStore((s) => s.goStep);
+  // a string, so the component only re-renders when what is reachable changes
+  const open = useStore((s) => steps.map((_, i) => (i !== current && stepTarget(s, i) ? '1' : '0')).join(''));
   return (
     <ol className="steps" aria-label="Etapas da compra">
-      {steps.map((s, i) => (
-        <li key={s} className={i < current ? 'done' : i === current ? 'active' : ''} aria-current={i === current ? 'step' : undefined}>
-          <span className="n">{i < current ? '✓' : i + 1}</span>
-          <span className="t">{s}</span>
-        </li>
-      ))}
+      {steps.map((s, i) => {
+        const content = (
+          <>
+            <span className="n">{i < current ? '✓' : i + 1}</span>
+            <span className="t">{s}</span>
+          </>
+        );
+        return (
+          <li key={s} className={i < current ? 'done' : i === current ? 'active' : ''} aria-current={i === current ? 'step' : undefined}>
+            {open[i] === '1' ? (
+              <button onClick={() => goStep(i)} aria-label={`Ir para a etapa ${i + 1}: ${s}`}>
+                {content}
+              </button>
+            ) : (
+              content
+            )}
+          </li>
+        );
+      })}
     </ol>
   );
 }

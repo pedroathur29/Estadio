@@ -1,14 +1,17 @@
-import { Suspense, memo, useEffect, useMemo, useRef } from 'react';
+import { Suspense, memo, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
-import Stadium, { CLEAR_GLASS } from './Stadium';
+import Stadium, { CLEAR_GLASS, COMPASS } from './Stadium';
 import SeatPicker from './SeatPicker';
-import SeatGuides, { PITCH_AHEAD } from './SeatGuides';
+import SeatGuides, { PITCH_AHEAD, signsFor } from './SeatGuides';
+import { setGrabber } from './handoff';
 import { useStore } from '../store';
 import { SECTOR_BY_ID, framing, seatLayout, viewpoint } from '../data/sectors';
 import { prefersReducedMotion } from '../lib/motion';
+import { PERIMETER, OUTER_D, ROOF_H, edgeAt } from '../lib/geometry';
 import { lowEndDevice } from '../lib/webgl';
+import { seatBlocks } from '../lib/blocks';
 
 // modest devices (few cores / little memory) trade edge smoothing and resolution for fluidity
 const glProps = { antialias: !lowEndDevice(), powerPreference: 'high-performance' };
@@ -19,24 +22,97 @@ function tuneRenderer(gl) {
   gl.debug.checkShaderErrors = import.meta.env.DEV;
 }
 
-function overviewGoal(aspect) {
-  // pull back further on narrow / portrait screens
-  if (aspect < 0.8) {
-    // portrait: look along the pitch so the long axis runs up the screen.
-    // Never closer than the base distance, or wider portraits (tablets) crop the bowl.
-    const f = THREE.MathUtils.clamp(0.6 / aspect, 1.06, 1.25);
-    return { position: [175 * f, 255 * f, 0], target: [-6, 0, 0] };
+/** Part of the screen the panels leave free, as the half-angle tangents the camera has there. */
+function freeArea(size, insets, fov) {
+  const i = insets ?? { top: 0, right: 0, bottom: 0, left: 0 };
+  const width = Math.max(160, size.width - i.left - i.right - 16);
+  const height = Math.max(160, size.height - i.top - i.bottom - 12);
+  const t = Math.tan(THREE.MathUtils.degToRad(fov) / 2) / size.height;
+  return { tanX: t * width, tanY: t * height, portrait: width / height < 0.95 };
+}
+
+/**
+ * Camera that shows every point of `points` inside the free area, looking from the direction `dir`
+ * (target → camera). Distance and centre depend on each other, so a few passes settle them.
+ */
+function fitCamera(points, dir, { tanX, tanY }) {
+  const right = new THREE.Vector3(0, 1, 0).cross(dir).normalize();
+  const up = dir.clone().cross(right);
+  const target = new THREE.Box3().setFromPoints(points).getCenter(new THREE.Vector3());
+  let distance = 0;
+  const p = new THREE.Vector3();
+  for (let pass = 0; pass < 5; pass++) {
+    distance = 0;
+    for (const point of points) {
+      p.copy(point).sub(target);
+      const z = p.dot(dir);
+      distance = Math.max(distance, z + Math.abs(p.dot(right)) / tanX, z + Math.abs(p.dot(up)) / tanY);
+    }
+    let [x0, x1, y0, y1] = [Infinity, -Infinity, Infinity, -Infinity];
+    for (const point of points) {
+      p.copy(point).sub(target);
+      const depth = distance - p.dot(dir);
+      const x = p.dot(right) / depth;
+      const y = p.dot(up) / depth;
+      [x0, x1, y0, y1] = [Math.min(x0, x), Math.max(x1, x), Math.min(y0, y), Math.max(y1, y)];
+    }
+    if (pass < 4) target.addScaledVector(right, ((x0 + x1) / 2) * distance).addScaledVector(up, ((y0 + y1) / 2) * distance);
   }
-  const f = aspect < 1 ? 1.45 : aspect < 1.4 ? 1.2 : 1;
-  return { position: [0, 105 * f, 150 * f], target: [0, 2, 0] };
+  return { target: target.toArray(), position: dir.clone().multiplyScalar(distance).add(target).toArray() };
+}
+
+// outline of the whole building (top of the roof and the ground) plus the compass letters
+let bowl;
+const bowlPoints = () =>
+  (bowl ??= [
+    ...Array.from({ length: 72 }, (_, k) => edgeAt((k / 72) * PERIMETER)).flatMap((e) =>
+      [0, ROOF_H + 1.6].map((h) => new THREE.Vector3(e.x + e.nx * (OUTER_D + 1.8), h, e.z + e.nz * (OUTER_D + 1.8))),
+    ),
+    ...COMPASS.map((c) => new THREE.Vector3(...c.p)),
+  ]);
+
+function overviewGoal(size, insets) {
+  const area = freeArea(size, insets, 42);
+  // portrait: look along the pitch so the long axis runs up the screen
+  const elevation = THREE.MathUtils.degToRad(area.portrait ? 62 : 44);
+  const flat = Math.cos(elevation);
+  const dir = area.portrait ? new THREE.Vector3(flat, Math.sin(elevation), 0) : new THREE.Vector3(0, Math.sin(elevation), flat);
+  return fitCamera(bowlPoints(), dir, area);
+}
+
+// how steeply a sector is looked at; boxes sit under the upper tier, so almost level
+const SECTOR_ELEVATION = { lower: 0.68, upper: 0.78, box: 0.3 };
+
+function sectorGoal(sector, size, insets) {
+  const rows = seatLayout(sector).rows;
+  const points = rows.flatMap((r) =>
+    [r.seats[0], r.seats[Math.floor(r.seats.length / 2)], r.seats[r.seats.length - 1]].map((s) => new THREE.Vector3(s.x, s.y + 1, s.z)),
+  );
+  const f = framing(sector);
+  const back = new THREE.Vector3(f.position[0] - f.target[0], 0, f.position[2] - f.target[2]).normalize();
+  const elevation = SECTOR_ELEVATION[sector.tier];
+  const dir = back.multiplyScalar(Math.cos(elevation)).setY(Math.sin(elevation));
+  const area = freeArea(size, insets, 42);
+  // a little air around the sector, so its neighbours say where it is; boxes are only two rows,
+  // so they get the whole width to keep the chairs readable
+  const air = sector.tier === 'box' ? 0.96 : 0.78;
+  return fitCamera(points, dir, { tanX: area.tanX * air, tanY: area.tanY * air });
 }
 
 // how steeply each level is seen while choosing seats; above the boxes the upper tier is cut away
 const SEAT_ELEVATION = { lower: 0.74, upper: 0.66, box: 0.95 };
 
+/** Lowest and highest position of `points` along `axis`, measured from `origin`. */
+function extent(points, origin, axis) {
+  const at = points.map((p) => p.clone().sub(origin).dot(axis));
+  return [Math.min(...at), Math.max(...at)];
+}
+
 /** Camera that fits one block of seats in the part of the screen the panels leave free. */
-function blockFraming(sector, from, count, size, fov, insets) {
-  const rows = seatLayout(sector).rows.map((row) => row.seats.slice(from, from + count)).filter((r) => r.length);
+export function blockFraming(sector, position, count, size, fov, insets) {
+  const cut = seatBlocks(sector, count);
+  const block = Math.min(cut.count - 1, Math.floor(position / count));
+  const rows = seatLayout(sector).rows.map((row, r) => row.seats.slice(...cut.range(r, block))).filter((r) => r.length);
   if (!rows.length) return framing(sector);
   const seats = rows.flat().map((s) => new THREE.Vector3(s.x, s.y + 0.6, s.z));
   const centre = new THREE.Box3().setFromPoints(seats).getCenter(new THREE.Vector3());
@@ -56,16 +132,26 @@ function blockFraming(sector, from, count, size, fov, insets) {
   const high = Math.max(...levels);
   const height = high - low + 3;
   centre.addScaledVector(up, (low + high) / 2);
-  // across, one row is what must fit (plus its letters): on curves each row's block sits a little
-  // further along, and fitting all of them at once would shrink the seats
-  const width = Math.max(...rows.map((r) => Math.hypot(r[r.length - 1].x - r[0].x, r[r.length - 1].z - r[0].z))) + 3;
-
   const mobile = size.width <= 860;
-  const freeW = size.width - (mobile ? 20 : 480);
+  const freeW = size.width - (mobile ? 20 : 400);
   // on small screens the page says how much the top bar and the order sheet really cover
   const freeH = mobile ? (insets ? size.height - insets.top - insets.bottom - 28 : size.height * 0.32) : size.height - 230;
   const focal = size.height / (2 * Math.tan(THREE.MathUtils.degToRad(fov) / 2));
-  const distance = Math.max(12, (width * focal) / freeW, (height * focal) / Math.max(200, freeH));
+
+  // across, what must fit are the row letters at both ends of every row. Measured point by point,
+  // because the front rows are nearer to the camera and so spread wider on the screen
+  const right = new THREE.Vector3(-Math.cos(rot), 0, Math.sin(rot));
+  const back = new THREE.Vector3(-Math.sin(rot) * Math.cos(elevation), Math.sin(elevation), -Math.cos(rot) * Math.cos(elevation));
+  const letters = signsFor(sector, position, count)
+    .filter((sign) => /^[lr]/.test(sign.id))
+    .map((sign) => new THREE.Vector3(...sign.position));
+  const [left, end] = extent(letters, centre, right);
+  centre.addScaledVector(right, (left + end) / 2);
+  const across = letters.map((p) => {
+    const from = p.clone().sub(centre);
+    return from.dot(back) + ((Math.abs(from.dot(right)) + 0.55) * focal) / (freeW / 2);
+  });
+  const distance = Math.max(12, ...across, (height * focal) / Math.max(200, freeH));
   const flat = distance * Math.cos(elevation);
   return {
     target: centre.toArray(),
@@ -96,6 +182,27 @@ function fitNearPlane(camera, controls, goal) {
   camera.updateProjectionMatrix();
 }
 
+// where the camera was when the last 3D screen went away, for the next one to start from
+const lastPose = { saved: false, sectorId: null, position: new THREE.Vector3(), target: new THREE.Vector3(), fov: 42, x: 0, y: 0 };
+
+const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
+
+/** Moves the camera along an arc around what it looks at, so a flight never cuts through the bowl. */
+const arcFrom = new THREE.Spherical();
+const arcTo = new THREE.Spherical();
+const offset = new THREE.Vector3();
+function arc(camera, controls, g, e) {
+  arcFrom.setFromVector3(offset.copy(g.from).sub(g.fromTarget));
+  arcTo.setFromVector3(offset.copy(g.pos).sub(g.target));
+  const turn = THREE.MathUtils.euclideanModulo(arcTo.theta - arcFrom.theta + Math.PI, Math.PI * 2) - Math.PI;
+  arcFrom.set(
+    THREE.MathUtils.lerp(arcFrom.radius, arcTo.radius, e),
+    THREE.MathUtils.lerp(arcFrom.phi, arcTo.phi, e),
+    arcFrom.theta + turn * e,
+  );
+  camera.position.setFromSpherical(arcFrom).add(controls.target);
+}
+
 function CameraRig() {
   const camera = useThree((s) => s.camera);
   const controls = useThree((s) => s.controls);
@@ -110,12 +217,23 @@ function CameraRig() {
   const povSeat = useStore((s) => s.povSeat);
   const insets = useStore((s) => s.seatInsets);
   // the seat view is fitted to the screen, so it is framed again when the free area changes
-  const screenKey = cameraMode === 'seats' ? `${size.width}x${size.height}:${insets?.top}:${insets?.bottom}` : '';
+  const stage = useStore((s) => s.stageInsets);
+  const screenKey =
+    cameraMode === 'seats'
+      ? `${size.width}x${size.height}:${insets?.top}:${insets?.bottom}`
+      : cameraMode === 'pov'
+        ? ''
+        : `${size.width}x${size.height}:${stage?.top}:${stage?.right}:${stage?.bottom}:${stage?.left}`;
   const goal = useRef({
     pos: new THREE.Vector3(),
     target: new THREE.Vector3(),
     fov: 42,
     active: false,
+    from: new THREE.Vector3(),
+    fromTarget: new THREE.Vector3(),
+    fromFov: 42,
+    t: 0,
+    duration: 0.9,
   });
 
   // Configure OrbitControls for each mode
@@ -137,10 +255,20 @@ function CameraRig() {
       controls.maxPolarAngle = Math.PI * 0.6;
     } else {
       controls.minDistance = mode === 'seats' ? 5 : 18;
-      controls.maxDistance = mode === 'seats' ? 110 : 360;
+      controls.maxDistance = mode === 'seats' ? 110 : 760;
       controls.minPolarAngle = 0.05;
       controls.maxPolarAngle = Math.PI / 2 - 0.04;
     }
+  };
+
+  const depart = (duration) => {
+    const g = goal.current;
+    g.from.copy(camera.position);
+    g.fromTarget.copy(controls ? controls.target : g.target);
+    g.fromFov = camera.fov;
+    g.t = 0;
+    g.duration = duration;
+    g.active = true;
   };
 
   const flyTo = (position, target, fov) => {
@@ -148,9 +276,24 @@ function CameraRig() {
     g.pos.set(...position);
     g.target.set(...target);
     g.fov = fov;
-    g.active = true;
+    depart(0.9);
     configure(useStore.getState().cameraMode, true);
   };
+
+  const resume = useRef(lastPose.saved && lastPose.sectorId === sectorId);
+  useLayoutEffect(() => {
+    if (!resume.current) return;
+    camera.position.copy(lastPose.position);
+    camera.fov = lastPose.fov;
+    camera.lookAt(lastPose.target);
+    shift.current = { x: lastPose.x, y: lastPose.y };
+    if (lastPose.x || lastPose.y) camera.setViewOffset(size.width, size.height, lastPose.x, lastPose.y, size.width, size.height);
+    camera.updateProjectionMatrix();
+    if (!controls) return;
+    controls.target.copy(lastPose.target);
+    resume.current = false;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [camera, controls]);
 
   useEffect(() => {
     const sector = sectorId ? SECTOR_BY_ID[sectorId] : null;
@@ -164,13 +307,10 @@ function CameraRig() {
       const f = blockFraming(sector, seatBlock ?? 0, blockSize, size, 42, insets);
       flyTo(f.position, f.target, 42);
     } else if (cameraMode === 'sector' && sector) {
-      const f = framing(sector);
-      const aspectBoost = size.width / size.height < 1 ? 1.6 : 1;
-      const t = new THREE.Vector3(...f.target);
-      const p = new THREE.Vector3(...f.position).sub(t).multiplyScalar(aspectBoost).add(t);
-      flyTo(p.toArray(), f.target, 42);
+      const f = sectorGoal(sector, size, stage);
+      flyTo(f.position, f.target, 42);
     } else {
-      const o = overviewGoal(size.width / size.height);
+      const o = overviewGoal(size, stage);
       flyTo(o.position, o.target, 42);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -180,19 +320,18 @@ function CameraRig() {
   const shift = useRef({ x: 0, y: 0 });
   const shiftGoal = useRef({ x: 0, y: 0 });
   useEffect(() => {
-    const panelOpen = sectorId && (cameraMode === 'sector' || cameraMode === 'seats');
     const mobile = size.width <= 860;
-    if (panelOpen) {
+    if (cameraMode === 'seats') {
       const seatsY = insets ? (insets.bottom - insets.top) / 2 : size.height * 0.18;
-      shiftGoal.current = mobile
-        ? { x: 0, y: cameraMode === 'seats' ? seatsY : size.height * 0.26 }
-        // on large screens the block picker and legend take more room below than the top bar does above
-        : { x: Math.min(200, size.width * 0.2), y: cameraMode === 'seats' ? 36 : 0 };
+      // on large screens the order panel is on the right, and the block picker takes room below
+      shiftGoal.current = mobile ? { x: 0, y: seatsY } : { x: 180, y: 36 };
+    } else if (cameraMode === 'pov' || !stage) {
+      shiftGoal.current = { x: 0, y: 0 };
     } else {
-      // the sector list covers the left side of the overview: centre the stadium in what is left
-      shiftGoal.current = { x: cameraMode === 'overview' && !mobile ? -Math.min(150, size.width * 0.1) : 0, y: 0 };
+      // put the centre of the picture in the middle of the area the panels leave free
+      shiftGoal.current = { x: (stage.right - stage.left) / 2, y: (stage.bottom - stage.top) / 2 };
     }
-  }, [sectorId, cameraMode, size, insets]);
+  }, [cameraMode, size, insets, stage]);
 
   // zoom buttons
   useEffect(() => {
@@ -202,17 +341,17 @@ function CameraRig() {
       goal.current.fov = THREE.MathUtils.clamp(camera.fov + (zoomTick.dir > 0 ? -10 : 10), 30, 80);
       goal.current.pos.copy(camera.position);
       goal.current.target.copy(controls.target);
-      goal.current.active = true;
+      depart(0.35);
       return;
     }
     const offset = camera.position.clone().sub(controls.target);
-    const [min, max] = mode === 'seats' ? [5, 110] : [18, 360];
+    const [min, max] = mode === 'seats' ? [5, 110] : [18, 760];
     const len = THREE.MathUtils.clamp(offset.length() * (zoomTick.dir > 0 ? 0.72 : 1.38), min, max);
     offset.setLength(len);
     goal.current.pos.copy(controls.target).add(offset);
     goal.current.target.copy(controls.target);
     goal.current.fov = camera.fov;
-    goal.current.active = true;
+    depart(0.35);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [zoomTick]);
 
@@ -254,14 +393,16 @@ function CameraRig() {
     if (g.active) {
       invalidate(); // keep rendering until the flight lands
       // generous clamp: on slow devices the flight takes about the same time, with fewer frames
-      const k = reduced ? 1 : 1 - Math.exp(-Math.min(dt, 0.15) * 3.4);
-      camera.position.lerp(g.pos, k);
-      controls.target.lerp(g.target, k);
-      camera.fov += (g.fov - camera.fov) * k;
+      g.t = reduced ? 1 : Math.min(1, g.t + Math.min(dt, 0.15) / g.duration);
+      const e = easeInOut(g.t);
+      controls.target.lerpVectors(g.fromTarget, g.target, e);
+      if (cameraMode === 'pov') camera.position.lerpVectors(g.from, g.pos, e);
+      else arc(camera, controls, g, e);
+      camera.fov = THREE.MathUtils.lerp(g.fromFov, g.fov, e);
       camera.updateProjectionMatrix();
       // movimento reduzido: o salto precisa ser desenhado já olhando para o novo alvo
       if (reduced) controls.update();
-      if (camera.position.distanceTo(g.pos) < 0.03 && controls.target.distanceTo(g.target) < 0.03 && Math.abs(camera.fov - g.fov) < 0.05) {
+      if (g.t >= 1) {
         camera.position.copy(g.pos);
         controls.target.copy(g.target);
         g.active = false;
@@ -270,6 +411,11 @@ function CameraRig() {
     }
     // after the camera has moved, so a reduced-motion jump is drawn with the right near plane
     fitNearPlane(camera, controls, g);
+    if (!resume.current) {
+      Object.assign(lastPose, { saved: true, sectorId, fov: camera.fov, x: s.x, y: s.y });
+      lastPose.position.copy(camera.position);
+      lastPose.target.copy(controls.target);
+    }
   });
 
   return null;
@@ -313,7 +459,25 @@ function ViewCapture() {
     // the still is taken from a seat: use the detailed chairs even if the main camera is far away
     const swapped = [];
     const windows = [];
+    // and show them as they look from the seat: no highlight on the sector, no aisle markers
+    const restore = [];
     scene.traverse((o) => {
+      if (o.userData.overlay && o.visible) {
+        o.visible = false;
+        restore.push(() => {
+          o.visible = true;
+        });
+      }
+      if (o.userData.sectorId === id) {
+        const { color, emissive } = o.material;
+        const before = [color.clone(), emissive.clone()];
+        color.copy(o.userData.restColor);
+        emissive.setScalar(0);
+        restore.push(() => {
+          color.copy(before[0]);
+          emissive.copy(before[1]);
+        });
+      }
       if (o.userData.windowOf === id) {
         // the box's own window must not cover the view from inside it
         const m = o.material;
@@ -327,6 +491,7 @@ function ViewCapture() {
       }
     });
     gl.render(scene, cam);
+    restore.forEach((undo) => undo());
     swapped.forEach(([o, geometry]) => {
       o.geometry = geometry;
     });
@@ -398,8 +563,31 @@ function ExplorerTicker() {
   return null;
 }
 
+/** Lends the canvas picture to the next screen and tells this one when it has something to show. */
+function Handoff({ onDrawn }) {
+  const gl = useThree((s) => s.gl);
+  const scene = useThree((s) => s.scene);
+  const camera = useThree((s) => s.camera);
+  const frames = useRef(0);
+  useEffect(
+    () =>
+      setGrabber(() => {
+        gl.render(scene, camera);
+        return gl.domElement.toDataURL('image/jpeg', 0.8);
+      }),
+    [gl, scene, camera],
+  );
+  useFrame(({ invalidate }) => {
+    if (frames.current > 3) return;
+    frames.current += 1;
+    if (frames.current > 3) onDrawn?.();
+    else invalidate();
+  });
+  return null;
+}
+
 /** `picking` is the id of the sector whose seats are being chosen, if any. */
-export const ExplorerCanvas = memo(function ExplorerCanvas({ matchId, onContextLost, picking = null }) {
+export const ExplorerCanvas = memo(function ExplorerCanvas({ matchId, onContextLost, onDrawn, picking = null }) {
   return (
     <Canvas
       frameloop="demand"
@@ -419,7 +607,8 @@ export const ExplorerCanvas = memo(function ExplorerCanvas({ matchId, onContextL
         if (e.type === 'click') useStore.getState().setHovered(null);
       }}
     >
-      <fog attach="fog" args={['#06080d', 320, 900]} />
+      {/* the fog starts beyond the farthest framing (portrait screens) */}
+      <fog attach="fog" args={['#06080d', 480, 1200]} />
       <Suspense fallback={null}>
         <Stadium matchId={matchId} interactive picking={picking} />
         {picking && <SeatPicker matchId={matchId} sectorId={picking} />}
@@ -430,6 +619,7 @@ export const ExplorerCanvas = memo(function ExplorerCanvas({ matchId, onContextL
       {/* the sector still is only needed by the stadium screen, and must not include the picking layer */}
       {!picking && <ViewCapture />}
       <ExplorerTicker />
+      <Handoff onDrawn={onDrawn} />
     </Canvas>
   );
 });
@@ -468,15 +658,97 @@ function makeSlowDetector() {
   };
 }
 
-function HeroOrbit() {
-  const { camera, size } = useThree();
+/** Where the camera stands at each step of the home story, after the poster. */
+function storyPoses(width, height) {
+  const aspect = width / height;
+  const wide = width > 860;
+  const sector = SECTOR_BY_ID['leste-inf'];
+  const frame = framing(sector);
+  const view = viewpoint(sector);
+  const r = wide ? Math.max(215, 345 / aspect) : 270 / aspect;
+  // wide screens keep the left third for the words, narrow ones the bottom
+  const x = wide ? -width * 0.15 : 0;
+  const y = wide ? 0 : height * 0.16;
+  const target = new THREE.Vector3(...frame.target);
+  const back = wide ? 1.6 : 1.9;
+  return [
+    { pos: new THREE.Vector3(Math.cos(1.95) * r, r * 0.62, Math.sin(1.95) * r), target: new THREE.Vector3(), fov: 38, x, y },
+    { pos: new THREE.Vector3(...frame.position).sub(target).multiplyScalar(back).add(target), target, fov: 40, x, y },
+    {
+      pos: new THREE.Vector3(...view.eye),
+      target: new THREE.Vector3(view.edge[0] * 0.12, 0, view.edge[1] * 0.12),
+      fov: wide ? 62 : 78,
+      x: wide ? -width * 0.1 : 0,
+      y: wide ? 0 : height * 0.12,
+    },
+  ];
+}
+
+const smooth = (t) => t * t * (3 - 2 * t);
+
+function HeroOrbit({ story }) {
+  const { camera, size, scene } = useThree();
+  const poses = useMemo(() => (story ? storyPoses(size.width, size.height) : null), [story, size.width, size.height]);
+  const orbit = useMemo(() => new THREE.Vector3(), []);
+  const look = useMemo(() => new THREE.Vector3(), []);
   const t = useRef(0.6);
+  // 0 → 1 while the camera comes down on arrival
+  const arrival = useRef(prefersReducedMotion() ? 1 : 0);
   useFrame((_, dt) => {
-    if (!prefersReducedMotion()) t.current += Math.min(dt, 0.05) * 0.06;
-    const portrait = size.width / size.height < 1;
-    const r = portrait ? 260 : 175;
-    camera.position.set(Math.cos(t.current) * r, portrait ? 120 : 78, Math.sin(t.current) * r);
-    camera.lookAt(0, portrait ? 0 : 8, 0);
+    const s = story?.current;
+    if (s) s.shown += (s.p - s.shown) * (1 - Math.exp(-Math.min(dt, 0.05) * 8));
+    // the slow turn belongs to the poster only
+    if (!prefersReducedMotion() && !(s && s.shown > 0.02)) t.current += Math.min(dt, 0.05) * 0.06;
+    arrival.current = Math.min(1, arrival.current + Math.min(dt, 0.05) / 1.6);
+    const away = 1 + 0.35 * (1 - arrival.current) ** 3;
+    // the narrower the space, the farther back the camera has to be to fit the bowl
+    // behind the whole screen, the stadium is still sized and centred for the poster's own space
+    const stageH = s ? s.stageH : size.height;
+    const r = (Math.max(142, 250 / (size.width / stageH)) * size.height) / stageH;
+    orbit.set(Math.cos(t.current) * r * away, r * 0.5 * away * away, Math.sin(t.current) * r * away);
+    // the haze starts behind the bowl however far the screen shape puts the camera
+    const haze = (distance) => {
+      if (!scene.fog) return;
+      scene.fog.near = Math.max(260, distance + 110);
+      scene.fog.far = scene.fog.near + 540;
+    };
+    if (!s) {
+      haze(orbit.length());
+      camera.position.copy(orbit);
+      camera.lookAt(0, 0, 0);
+      return;
+    }
+    const p = Math.min(3, s.shown);
+    const i = Math.min(2, Math.floor(p));
+    const f = smooth(p - i);
+    const posterY = size.height / 2 - s.stageY;
+    const from = i ? poses[i - 1] : null;
+    const to = poses[i];
+    let x;
+    let y;
+    if (from) {
+      camera.position.lerpVectors(from.pos, to.pos, f);
+      look.lerpVectors(from.target, to.target, f);
+      camera.fov = THREE.MathUtils.lerp(from.fov, to.fov, f);
+      x = THREE.MathUtils.lerp(from.x, to.x, f);
+      y = THREE.MathUtils.lerp(from.y, to.y, f);
+    } else {
+      // around the bowl rather than through it
+      arcFrom.setFromVector3(orbit);
+      arcTo.setFromVector3(to.pos);
+      const turn = THREE.MathUtils.euclideanModulo(arcTo.theta - arcFrom.theta + Math.PI, Math.PI * 2) - Math.PI;
+      arcFrom.set(THREE.MathUtils.lerp(arcFrom.radius, arcTo.radius, f), THREE.MathUtils.lerp(arcFrom.phi, arcTo.phi, f), arcFrom.theta + turn * f);
+      camera.position.setFromSpherical(arcFrom);
+      look.set(0, 0, 0);
+      camera.fov = to.fov;
+      x = THREE.MathUtils.lerp(0, to.x, f);
+      y = THREE.MathUtils.lerp(posterY, to.y, f);
+    }
+    haze(camera.position.length());
+    camera.lookAt(look);
+    camera.near = p > 2.4 ? 0.3 : p > 1.5 ? 2 : 5;
+    camera.setViewOffset(size.width, size.height, x, y, size.width, size.height);
+    camera.updateProjectionMatrix();
   });
   return null;
 }
@@ -489,20 +761,32 @@ const SLOW_WINDOW = 6;
 const SETTLE_FRAMES = 45;
 
 /** Drives the hero (frameloop="demand"): at most HERO_FPS while `active`, nothing otherwise. */
-function HeroTicker({ active }) {
+function HeroTicker({ active, story, onSlow }) {
   const invalidate = useThree((s) => s.invalidate);
   const detector = useMemo(makeSlowDetector, []);
   useEffect(() => {
+    if (detector.slow()) onSlow?.();
     if (!active || detector.slow()) return undefined; // too slow: the last picture stays
     let frame;
     let last = 0;
     let still = 0;
     const tick = (now) => {
       detector.tick(now);
-      if (detector.slow()) return;
+      if (detector.slow()) {
+        onSlow?.();
+        return;
+      }
       frame = requestAnimationFrame(tick);
-      if (now - last < 1000 / HERO_FPS - 2) return; // -2ms tolerance for vsync jitter
+      const s = story?.current;
+      const moving = !!s && Math.abs(s.p - s.shown) > 0.002;
+      // a moving camera follows the scroll at full rate; the poster's slow turn does not need it
+      if (!moving && now - last < 1000 / HERO_FPS - 2) return; // -2ms tolerance for vsync jitter
       last = now;
+      // down the page, with the camera at rest, there is nothing new to draw
+      if (s && !moving && s.p > 0.02) {
+        if (s.extra <= 0) return;
+        s.extra -= 1;
+      }
       if (!prefersReducedMotion()) still = 0;
       else if (still >= SETTLE_FRAMES) return;
       else still += 1;
@@ -511,12 +795,12 @@ function HeroTicker({ active }) {
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [active, invalidate, detector]);
+  }, [active, story, onSlow, invalidate, detector]);
   return null;
 }
 
 /** Decorative home scene. Loaded and mounted by components/HeroStage. */
-export function HeroCanvas({ matchId, active, onDrawn }) {
+export function HeroCanvas({ matchId, active, onDrawn, story, highlight, onSlow }) {
   return (
     <Canvas
       frameloop="demand"
@@ -531,10 +815,10 @@ export function HeroCanvas({ matchId, active, onDrawn }) {
     >
       <fog attach="fog" args={['#06080d', 260, 800]} />
       <Suspense fallback={null}>
-        <Stadium matchId={matchId} />
+        <Stadium matchId={matchId} highlight={highlight} />
       </Suspense>
-      <HeroOrbit />
-      <HeroTicker active={active} />
+      <HeroOrbit story={story} />
+      <HeroTicker active={active} story={story} onSlow={onSlow} />
     </Canvas>
   );
 }

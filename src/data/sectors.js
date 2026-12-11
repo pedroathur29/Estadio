@@ -136,6 +136,7 @@ export function seatLayout(sector) {
         y: h,
         z: e.z + e.nz * d,
         rot: Math.atan2(e.nx, e.nz),
+        u: (s - s0) / (s1 - s0), // how far along the sector's pitch edge, 0 to 1
       });
     }
     return { d, h, seats };

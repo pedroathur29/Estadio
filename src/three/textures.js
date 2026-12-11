@@ -98,10 +98,10 @@ export function makeRibbonTexture() {
   g.fillStyle = '#05070b';
   g.fillRect(0, 0, c.width, c.height);
   const items = [
-    ['ARENA PASS', '#c8ff2e'],
+    ['ARENA PASS', '#ffc21a'],
     ['ARENA HORIZONTE', '#ffffff'],
     ['INGRESSO DIGITAL', '#7fb2ff'],
-    ['DEMONSTRAÇÃO', '#c8ff2e'],
+    ['DEMONSTRAÇÃO', '#ffc21a'],
     ['VALE DO SOL', '#ffffff'],
   ];
   g.font = '700 38px "Barlow Condensed", "Arial Narrow", sans-serif';
@@ -141,7 +141,7 @@ export function makeSignTexture(text, ratio) {
   return tex;
 }
 
-export function makeLabelTexture(text, color = '#c8ff2e') {
+export function makeLabelTexture(text, color = '#ffc21a') {
   const c = document.createElement('canvas');
   c.width = 256;
   c.height = 128;

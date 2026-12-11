@@ -1,17 +1,17 @@
-import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import ErrorBoundary from '../components/ErrorBoundary';
 import Matchbar from '../components/Matchbar';
-import { Logo, Steps } from '../components/Chrome';
-import { ContinueButton, PickedSeats, Quantity, Subtotal, ViewSwitch } from '../components/SeatOrder';
+import { Logo, StageTag, Steps } from '../components/Chrome';
+import { ContinueButton, OrderTotals, Quantity, ViewSwitch } from '../components/SeatOrder';
+import LiveTicket, { TicketCut } from '../components/LiveTicket';
 import { MATCH_BY_ID } from '../data/matches';
 import { seatInfo, useSeatPlan } from '../lib/useSeatPlan';
+import { useSheetRise } from '../lib/useSheetRise';
+import { lastFrame } from '../three/handoff';
 import { money } from '../lib/format';
 import { useStore } from '../store';
 
 const loadCanvas = () => lazy(() => import('../three/StadiumCanvas').then((m) => ({ default: m.ExplorerCanvas })));
-
-/** Narrow screens show fewer seats at a time, so each one stays big enough to tap. */
-const blockSizeFor = () => (window.innerWidth <= 700 ? 10 : 20);
 
 /** Name, state and price of the seat under the pointer. */
 function SeatTooltip({ plan, stageRef }) {
@@ -41,7 +41,7 @@ function SeatTooltip({ plan, stageRef }) {
       ? 'Ocupado'
       : plan.seats.some((s) => s.key === key)
         ? 'Escolhido. Clique para soltar'
-        : `Livre, ${money(plan.st.price)}`;
+        : `Livre, ${money(plan.unit)}`;
   return (
     <div className="tooltip" ref={ref}>
       <strong>{seatInfo(r, i).label}</strong>
@@ -51,9 +51,8 @@ function SeatTooltip({ plan, stageRef }) {
 }
 
 export default function Seats3D({ onFail }) {
-  const [blockSize, setBlockSize] = useState(blockSizeFor);
-  const plan = useSeatPlan(blockSize);
-  const { matchId, sector, blocks, block, showBlock, freeInBlock, seats } = plan;
+  const plan = useSeatPlan();
+  const { matchId, sector, blocks, block, blockSize, showBlock, freeInBlock, seats } = plan;
   const cameraMode = useStore((s) => s.cameraMode);
   const povSeat = useStore((s) => s.povSeat);
   const go = useStore((s) => s.go);
@@ -63,18 +62,15 @@ export default function Seats3D({ onFail }) {
   const leaveSeatView = useStore((s) => s.leaveSeatView);
   const [Canvas] = useState(loadCanvas);
   const [ready, setReady] = useState(false);
+  const [snapshot] = useState(lastFrame);
+  const onDrawn = useCallback(() => setReady(true), []);
   const stageRef = useRef();
   const dockRef = useRef(null);
   const sheetRef = useRef(null);
   // small screens: the order sheet starts folded, so the seats get most of the screen
   const [details, setDetails] = useState(false);
+  useSheetRise(details, sheetRef);
   const pov = cameraMode === 'pov' && povSeat;
-
-  useEffect(() => {
-    const onResize = () => setBlockSize(blockSizeFor());
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, []);
 
   // hand the camera over to seat picking, and give it back when leaving
   useLayoutEffect(() => {
@@ -119,7 +115,8 @@ export default function Seats3D({ onFail }) {
   }, [pov]);
 
   useEffect(() => {
-    const t = setTimeout(() => setReady(true), 350);
+    // the veil goes with the first frames; this is only for when none come
+    const t = setTimeout(() => setReady(true), 4000);
     const onKey = (e) => {
       if (e.key === 'Escape' && useStore.getState().cameraMode === 'pov') leaveSeatView();
     };
@@ -131,7 +128,7 @@ export default function Seats3D({ onFail }) {
   }, [leaveSeatView]);
 
   const povLabel = pov && seatInfo(...povSeat.split('-').map(Number)).label;
-  const chosenIn = (b) => seats.some((s) => Math.floor((s.num - 1) / blockSize) === b);
+  const chosenIn = (b) => seats.some((s) => plan.blockOf(s.key) === b);
   const legend = (
     <div className="legend" aria-label="Legenda">
       <span><i className={`sw ${sector.kind === 'vip' ? 'vip' : 'std'}`} />Livre</span>
@@ -152,11 +149,14 @@ export default function Seats3D({ onFail }) {
               </div>
             }
           >
-            <Canvas matchId={matchId} picking={sector.id} onContextLost={onFail} />
+            <Canvas matchId={matchId} picking={sector.id} onContextLost={onFail} onDrawn={onDrawn} />
           </Suspense>
         </ErrorBoundary>
         {!pov && <SeatTooltip plan={plan} stageRef={stageRef} />}
-        <div className={`stage-veil ${ready ? 'is-gone' : ''}`} />
+        <div
+          className={`stage-veil ${ready ? 'is-gone' : ''} ${snapshot ? 'is-shot' : ''}`}
+          style={snapshot ? { backgroundImage: `url(${snapshot})` } : undefined}
+        />
       </div>
 
       <div className="topbar">
@@ -168,6 +168,7 @@ export default function Seats3D({ onFail }) {
         </div>
         <Matchbar match={MATCH_BY_ID[matchId]} />
         <Steps current={1} />
+        <StageTag step={2} name="Assentos" />
       </div>
 
       {pov ? (
@@ -185,36 +186,46 @@ export default function Seats3D({ onFail }) {
         </div>
       ) : (
         <>
-          <aside ref={sheetRef} className={`pick-panel ${details ? 'is-open' : ''}`} aria-label="Seu pedido">
+          <aside ref={sheetRef} className={`pick-panel paper ${details ? 'is-open' : ''}`} aria-label="Seu pedido">
             <div className="pick-head">
-              <h1>{sector.name}</h1>
-              <p>{money(plan.st.price)} por lugar. Clique numa cadeira livre.</p>
               <ViewSwitch />
             </div>
             <div className="pick-body">
-              {legend}
-              <div className="pick-qty">
-                <Quantity plan={plan} />
-                <button className="btn btn-ghost pick-more-toggle" aria-expanded={details} aria-controls="pick-more" onClick={() => setDetails((v) => !v)}>
-                  {details ? 'Recolher' : seats.length ? 'Ver meus lugares' : 'Mais opções'}
-                </button>
-              </div>
-              <p className="seat-notice" role="status">{plan.notice}</p>
-              <div className="pick-more" id="pick-more">
-                <button className="btn btn-ghost btn-block" onClick={plan.suggest}>
-                  Sugerir melhores lugares
-                </button>
-                <PickedSeats
-                  plan={plan}
-                  onView={(key) => {
-                    setDetails(false); // back from the view, the stadium has the screen again
-                    viewFromSeat(key);
-                  }}
-                />
-              </div>
+              <LiveTicket
+                variant="seats"
+                as="h1"
+                matchId={matchId}
+                sectorId={sector.id}
+                qty={plan.qty}
+                lines={plan.totals.lines}
+                member={plan.member}
+                onType={plan.setTicketType}
+                onRemove={plan.toggleSeat}
+                onView={(key) => {
+                  setDetails(false); // back from the view, the stadium has the screen again
+                  viewFromSeat(key);
+                }}
+              >
+                <div className="pick-controls">
+                  <div className="pick-qty">
+                    <Quantity plan={plan} />
+                    <button className="btn btn-ghost pick-more-toggle" aria-expanded={details} aria-controls="pick-more" onClick={() => setDetails((v) => !v)}>
+                      {details ? 'Recolher' : seats.length ? 'Lugares e meia' : 'Mais opções'}
+                    </button>
+                  </div>
+                  <p className="seat-notice" role="status">{plan.notice}</p>
+                  <div className="pick-more" id="pick-more">
+                    {legend}
+                    <button className="btn btn-ghost btn-block" onClick={plan.suggest}>
+                      Sugerir melhores lugares
+                    </button>
+                  </div>
+                </div>
+              </LiveTicket>
             </div>
+            <TicketCut />
             <div className="pick-foot">
-              <Subtotal plan={plan} />
+              <OrderTotals totals={plan.totals} member={plan.member} />
               <ContinueButton plan={plan} />
             </div>
           </aside>

@@ -4,6 +4,7 @@ import { Header } from '../components/Chrome';
 import { ACCESS, ALLOWED, ARRIVE, FAQ, FORBIDDEN, GATES, gateFor } from '../data/content';
 import { VENUE } from '../data/matches';
 import { SECTORS, SECTOR_BY_ID } from '../data/sectors';
+import { scrollBehavior } from '../lib/motion';
 
 const SECTIONS = [
   ['portoes', 'Portões'],
@@ -42,7 +43,7 @@ function GateFinder() {
 }
 
 export default function GuidePage() {
-  const jump = (id) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const jump = (id) => document.getElementById(id)?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
   return (
     <>
       <Header />

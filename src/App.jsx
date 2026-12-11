@@ -9,6 +9,7 @@ import TicketsPage from './pages/TicketsPage';
 import GuidePage from './pages/GuidePage';
 import PlansPage from './pages/PlansPage';
 import { Footer } from './components/Chrome';
+import SwitchGuard from './components/SwitchGuard';
 import { MATCH_BY_ID, TEAMS } from './data/matches';
 import { webglAvailable } from './lib/webgl';
 import { useStore } from './store';
@@ -86,6 +87,7 @@ export default function App() {
     <div className="app" data-view={current} key={screen}>
       <Page />
       {!immersive && <Footer />}
+      <SwitchGuard />
     </div>
   );
 }

@@ -1,64 +1,43 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Header, Steps } from '../components/Chrome';
-import { ContinueButton, PickedSeats, Quantity, Subtotal, ViewSwitch } from '../components/SeatOrder';
-import Crest from '../components/Crest';
+import { ContinueButton, OrderTotals, Quantity, ViewSwitch } from '../components/SeatOrder';
+import LiveTicket, { TicketCut } from '../components/LiveTicket';
 import MiniMap from '../components/MiniMap';
-import { SECTOR_BY_ID, ROW_LETTERS } from '../data/sectors';
-import { MATCH_BY_ID, TEAMS } from '../data/matches';
+import { ROW_LETTERS } from '../data/sectors';
 import { seatInfo, useSeatPlan } from '../lib/useSeatPlan';
-import { fmtShort, fmtTime, money } from '../lib/format';
+import { money } from '../lib/format';
+import { usePrice } from '../lib/usePrice';
+import { justChanged } from '../lib/flash';
+import { prefersReducedMotion } from '../lib/motion';
 import { webglAvailable } from '../lib/webgl';
 import { useStore } from '../store';
 import Seats3D from './Seats3D';
 
-const BLOCK = 20;
-
-export function OrderAside({ children, title = 'Seu pedido' }) {
-  const matchId = useStore((s) => s.matchId);
-  const sectorId = useStore((s) => s.sectorId);
-  const m = MATCH_BY_ID[matchId];
-  const sector = SECTOR_BY_ID[sectorId];
-  return (
-    <aside className="order-aside">
-      <h3>{title}</h3>
-      <div className="oa-match">
-        <Crest team={m.home} size={28} />
-        <Crest team={m.away} size={28} />
-        <div>
-          <strong>
-            {TEAMS[m.home].name} × {TEAMS[m.away].name}
-          </strong>
-          <span>
-            {fmtShort(m.date)} às {fmtTime(m.date)}, Arena Horizonte
-          </span>
-        </div>
-      </div>
-      {sector && (
-        <div className="oa-sector">
-          <span className="label">Setor</span>
-          <strong>{sector.name}</strong>
-        </div>
-      )}
-      {children}
-    </aside>
-  );
-}
-
 /** Flat seat map: the keyboard-friendly alternative to the 3D picker, and its fallback. */
 function SeatMap({ failed }) {
-  const plan = useSeatPlan(BLOCK);
-  const { matchId, sector, layout, taken, mine, maxLen, blocks, block, showBlock, freeInBlock, seats, toggleSeat, noteTaken } = plan;
+  const plan = useSeatPlan();
+  const { matchId, sector, layout, taken, mine, maxLen, blocks, block, blockOf, cut, showBlock, freeInBlock, seats, toggleSeat, noteTaken } = plan;
   const go = useStore((s) => s.go);
+  const { note } = usePrice();
   // roving tab stop: the whole map is one Tab entry, arrows move between free seats
   const [cursor, setCursor] = useState(null);
   const [looking, setLooking] = useState(null);
+  const mapRef = useRef(null);
+  const lastBlock = useRef(block);
+  useLayoutEffect(() => {
+    const from = Math.sign(block - lastBlock.current);
+    lastBlock.current = block;
+    if (!from) return;
+    const start = prefersReducedMotion() ? { opacity: 0.35 } : { opacity: 0.35, transform: `translateX(${from * 18}px)` };
+    mapRef.current?.animate?.([start, { opacity: 1, transform: 'none' }], { duration: 200, easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)' });
+  }, [block]);
   const selectedKeys = new Set(seats.map((s) => s.key));
-  const from = block * BLOCK;
-  const columns = Math.min(BLOCK, maxLen - from);
+  const columns = Math.min(cut.width, maxLen - cut.range(0, block)[0]);
+  const firstColumn = cut.range(0, block)[0];
 
   // free seats of the block on screen, and the one that Tab lands on
   const freeKeys = layout.rows.flatMap((row, r) =>
-    row.seats.map((_, i) => `${r}-${i}`).slice(from, from + BLOCK).filter((key) => !taken.has(key)),
+    row.seats.map((_, i) => `${r}-${i}`).slice(...cut.range(r, block)).filter((key) => !taken.has(key)),
   );
   const tabKey = freeKeys.includes(cursor) ? cursor : (freeKeys.find((key) => selectedKeys.has(key)) ?? freeKeys[0]);
 
@@ -97,9 +76,7 @@ function SeatMap({ failed }) {
             <div className="seat-card-head">
               <div>
                 <h1>{sector.name}</h1>
-                <p className="muted">
-                  {money(plan.st.price)} por lugar. No teclado, use as setas para andar pelo mapa.
-                </p>
+                <p className="muted">No teclado, use as setas para andar pelo mapa.</p>
               </div>
               <ViewSwitch disabled3d={failed} />
             </div>
@@ -115,7 +92,7 @@ function SeatMap({ failed }) {
                     <button key={b} aria-pressed={block === b} className={block === b ? 'is-active' : ''} onClick={() => showBlock(b)}>
                       Bloco {b + 1}
                       <small>{freeInBlock(b)} livres</small>
-                      {seats.some((s) => Math.floor((s.num - 1) / BLOCK) === b) && <i className="dot" />}
+                      {seats.some((s) => blockOf(s.key) === b) && <i className="dot" />}
                     </button>
                   ))}
                 </div>
@@ -134,10 +111,11 @@ function SeatMap({ failed }) {
             </div>
 
             <div className="seatmap-scroll">
-              <div className="seatmap" style={{ '--cols': BLOCK }} onKeyDown={onSeatKeys} onMouseLeave={() => setLooking(null)}>
+              <div ref={mapRef} className={`seatmap ${cut.wedges ? 'is-curved' : ''}`} style={{ '--cols': cut.width }} onKeyDown={onSeatKeys} onMouseLeave={() => setLooking(null)}>
                 {layout.rows.map((row, r) => {
                   const cells = [];
-                  for (let i = from; i < Math.min(row.seats.length, from + BLOCK); i++) {
+                  const [from, to] = cut.range(r, block);
+                  for (let i = from; i < to; i++) {
                     const key = `${r}-${i}`;
                     const isTaken = taken.has(key);
                     const isSel = selectedKeys.has(key);
@@ -146,7 +124,7 @@ function SeatMap({ failed }) {
                     cells.push(
                       <button
                         key={key}
-                        className={`seat ${sector.kind === 'vip' ? 'vip' : ''} ${isTaken ? 'taken' : ''} ${mine.has(key) ? 'mine' : ''} ${isSel ? 'sel' : ''}`}
+                        className={`seat ${sector.kind === 'vip' ? 'vip' : ''} ${isTaken ? 'taken' : ''} ${mine.has(key) ? 'mine' : ''} ${isSel ? 'sel' : ''} ${isSel && justChanged(`seat:${key}`) ? 'just' : ''}`}
                         // aria-disabled keeps the seat hoverable, so its number can still be read
                         aria-disabled={isTaken}
                         aria-pressed={isSel}
@@ -167,20 +145,27 @@ function SeatMap({ failed }) {
                   return (
                     <div className="seat-row" key={r}>
                       <span className="row-l">{ROW_LETTERS[r]}</span>
-                      <div className="row-seats">{cells.length ? cells : <span className="row-empty">sem lugares</span>}</div>
+                      <div className="row-seats">
+                        {/* curved stands have no shared columns: each row says where it starts and ends */}
+                        {cut.wedges && cells.length > 0 && <span className="row-n" aria-hidden="true">{from + 1}</span>}
+                        {cells.length ? cells : <span className="row-empty">sem lugares</span>}
+                        {cut.wedges && cells.length > 0 && <span className="row-n" aria-hidden="true">{to}</span>}
+                      </div>
                       <span className="row-l">{ROW_LETTERS[r]}</span>
                     </div>
                   );
                 })}
-                <div className="seat-row seat-numbers" aria-hidden="true">
-                  <span className="row-l" />
-                  <div className="row-seats">
-                    {Array.from({ length: columns }, (_, c) => (
-                      <span key={c}>{from + c + 1}</span>
-                    ))}
+                {!cut.wedges && (
+                  <div className="seat-row seat-numbers" aria-hidden="true">
+                    <span className="row-l" />
+                    <div className="row-seats">
+                      {Array.from({ length: columns }, (_, c) => (
+                        <span key={c}>{firstColumn + c + 1}</span>
+                      ))}
+                    </div>
+                    <span className="row-l" />
                   </div>
-                  <span className="row-l" />
-                </div>
+                )}
               </div>
             </div>
 
@@ -193,23 +178,38 @@ function SeatMap({ failed }) {
             </div>
           </section>
 
-          <OrderAside>
-            <Quantity plan={plan} />
-            <button className="btn btn-outline btn-block" onClick={plan.suggest}>
-              Sugerir melhores lugares
-            </button>
-            <p className="seat-notice" role="status">{plan.notice}</p>
-            <PickedSeats plan={plan} />
-            <Subtotal plan={plan} />
-            <ContinueButton plan={plan} />
-          </OrderAside>
+          <aside className="order-aside ticket-aside paper">
+            <LiveTicket
+              variant="seats"
+              matchId={matchId}
+              sectorId={sector.id}
+              qty={plan.qty}
+              lines={plan.totals.lines}
+              member={plan.member}
+              onType={plan.setTicketType}
+              onRemove={plan.toggleSeat}
+            >
+              <div className="pick-controls">
+                <Quantity plan={plan} />
+                <button className="btn btn-outline btn-block" onClick={plan.suggest}>
+                  Sugerir melhores lugares
+                </button>
+                <p className="seat-notice" role="status">{plan.notice}</p>
+              </div>
+            </LiveTicket>
+            <TicketCut />
+            <div className="lt-stub">
+              <OrderTotals totals={plan.totals} member={plan.member} />
+              <ContinueButton plan={plan} />
+            </div>
+          </aside>
         </div>
 
         <div className="seat-bar">
           <p className="seat-notice" role="status">{plan.notice}</p>
           <div className="seat-bar-info">
             <span>
-              {seats.length} de {plan.qty} assento{plan.qty > 1 ? 's' : ''}
+              {seats.length} de {plan.qty} · {note}
             </span>
             <strong>{money(plan.total)}</strong>
           </div>

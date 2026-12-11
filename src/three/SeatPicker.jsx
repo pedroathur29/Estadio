@@ -1,11 +1,13 @@
 // Layer drawn over one sector of the stadium to choose seats: one clickable chair per seat,
 // coloured by occupancy, plus a seated figure and a tag on each chosen seat.
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
-import { useThree } from '@react-three/fiber';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { SECTOR_BY_ID, seatLayout } from '../data/sectors';
 import { useOccupancy, seatInfo } from '../lib/useSeatPlan';
 import { useStore } from '../store';
+import { justChanged } from '../lib/flash';
+import { prefersReducedMotion } from '../lib/motion';
 import { makeSeatGeometry } from './builders';
 import { makeLabelTexture } from './textures';
 import { PALETTE } from './Stadium';
@@ -22,12 +24,22 @@ const noRaycast = () => null;
 const UP = new THREE.Vector3(0, 1, 0);
 
 /** Figure sitting on a chosen seat, with the seat code floating above it. */
-function Chosen({ seat, code, hidden, raised }) {
+function Chosen({ id, seat, code, hidden, raised }) {
   const tag = useMemo(() => makeLabelTexture(code), [code]);
   useEffect(() => () => tag.dispose(), [tag]);
+  // a seat just chosen: the figure grows into it; one already held is simply there
+  const body = useRef();
+  const [fresh] = useState(() => justChanged(`seat:${id}`) && !prefersReducedMotion());
+  const grown = useRef(fresh ? 0 : 1);
+  useFrame(({ invalidate }, dt) => {
+    if (grown.current >= 1 || !body.current) return;
+    grown.current = Math.min(1, grown.current + Math.min(dt, 0.05) / 0.2);
+    body.current.scale.setScalar(0.35 + 0.65 * (1 - (1 - grown.current) ** 3));
+    invalidate();
+  });
   if (hidden) return null;
   return (
-    <group position={[seat.x, seat.y, seat.z]}>
+    <group ref={body} position={[seat.x, seat.y, seat.z]} scale={fresh ? 0.35 : 1}>
       <mesh position={[0, 0.88, 0]} raycast={noRaycast}>
         <capsuleGeometry args={[0.17, 0.32, 4, 10]} />
         <meshBasicMaterial color={PALETTE.selected} toneMapped={false} />
@@ -190,7 +202,7 @@ export default function SeatPicker({ matchId, sectorId }) {
       {seats.map((s) => {
         const [r, i] = s.key.split('-').map(Number);
         const seat = layout.rows[r]?.seats[i];
-        return seat ? <Chosen key={s.key} seat={seat} code={`${s.row}${s.num}`} hidden={povSeat === s.key} raised={i % 2 === 1} /> : null;
+        return seat ? <Chosen key={s.key} id={s.key} seat={seat} code={`${s.row}${s.num}`} hidden={povSeat === s.key} raised={i % 2 === 1} /> : null;
       })}
     </group>
   );

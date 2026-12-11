@@ -5,22 +5,31 @@ import {
   PERIMETER, LOWER, UPPER, OUTER_D, ROOF_H, HX, HZ,
   lowerProfile, upperProfile,
 } from '../lib/geometry';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { SECTORS, seatLayout } from '../data/sectors';
 import { sectorStatus } from '../data/matches';
 import { useStore } from '../store';
 import { prefersReducedMotion } from '../lib/motion';
+import { fadeColor, fadeOpacity, fadeStep } from './fade';
 import { sweepProfile, makeSeatGeometry, makeFarSeatGeometry, ringPlacements } from './builders';
-import { makePitchTexture, makeRibbonTexture, makeLabelTexture, FIELD_W, FIELD_D } from './textures';
+import { makePitchTexture, makeRibbonTexture, makeSignTexture, FIELD_W, FIELD_D } from './textures';
 
 export const PALETTE = {
   available: new THREE.Color('#3f74e0'),
-  vip: new THREE.Color('#d8b05a'),
+  // wine, not gold: yellow now means "selected" and VIP must not look like it
+  vip: new THREE.Color('#c0568a'),
   hover: new THREE.Color('#9cc0ff'),
-  selected: new THREE.Color('#c8ff2e'),
+  selected: new THREE.Color('#ffc21a'),
   unavailable: new THREE.Color('#2b2f38'),
   concrete: new THREE.Color('#5a606c'),
   concreteUpper: new THREE.Color('#646a77'),
+  // darker stands while choosing a sector, so the seat colours carry the picture
+  concreteMap: new THREE.Color('#2c3450'),
+  concreteUpperMap: new THREE.Color('#363f5e'),
 };
+
+/** True while the camera looks at the stadium from outside, to choose a sector. */
+const surveying = (s) => s.cameraMode === 'overview' || s.cameraMode === 'sector';
 
 const noRaycast = () => null;
 
@@ -30,14 +39,20 @@ export const CLEAR_GLASS = 0.06;
 // ─────────────────────────────────────────────────────────────────
 // Sector: stepped concrete + instanced seats, selectable
 // ─────────────────────────────────────────────────────────────────
-function Sector({ sector, matchId, interactive, picking, background, hidden, seatGeo, fullSeatGeo }) {
+function Sector({ highlight, sector, matchId, interactive, explorer, picking, background, hidden, seatGeo, farSeatGeo, fullSeatGeo }) {
   // boolean selectors: a sector re-renders only when its own state changes
-  // while seats are being chosen in this sector, SeatPicker draws its chairs instead
-  const isSelected = useStore((s) => s.sectorId === sector.id && !picking);
+  // while seats are being chosen in this sector, SeatPicker draws its chairs instead.
+  // The view from a seat shows the stadium as it is: no highlight, no faded neighbours
+  const isSelected = useStore((s) => (highlight !== undefined ? highlight === sector.id : s.sectorId === sector.id && !picking && s.cameraMode !== 'pov'));
   const isHovered = useStore((s) => s.hoveredId === sector.id && s.sectorId !== sector.id);
-  const dimOthers = useStore((s) => !!s.sectorId && s.sectorId !== sector.id);
+  const dimOthers = useStore((s) => (highlight !== undefined ? !!highlight && highlight !== sector.id : !!s.sectorId && s.sectorId !== sector.id && s.cameraMode !== 'pov'));
+  const map = useStore((s) => explorer && surveying(s));
   // seat view from a box: its own window sits between the camera and the pitch
   const lookingThrough = useStore((s) => sector.tier === 'box' && (picking || s.cameraMode === 'pov') && s.sectorId === sector.id);
+  // a box being looked at from outside: its window turns see-through enough to show the chairs behind
+  const revealed = useStore((s) => explorer && sector.tier === 'box' && surveying(s) && (s.sectorId === sector.id || s.hoveredId === sector.id));
+  // with one sector open, the others are faded scenery: the light chair is enough for them
+  const backdrop = useStore((s) => explorer && s.cameraMode === 'sector' && s.sectorId !== sector.id);
   const status = sectorStatus(matchId, sector.id);
   const layout = seatLayout(sector);
   const seatsRef = useRef();
@@ -81,11 +96,17 @@ function Sector({ sector, matchId, interactive, picking, background, hidden, sea
   const targetEmissive = useMemo(() => new THREE.Color(), []);
   const targetStandEm = useMemo(() => new THREE.Color(), []);
 
-  useFrame((_, dt) => {
+  useFrame(({ invalidate }, dt) => {
     const k = 1 - Math.exp(-Math.min(dt, 0.05) * 9);
+    const step = fadeStep(dt);
+    const moving =
+      sector.tier === 'box'
+        ? fadeOpacity(standMat.current, lookingThrough ? CLEAR_GLASS : revealed ? 0.32 : 0.88, step)
+        : fadeColor(standMat.current, sector.tier === 'upper' ? (map ? PALETTE.concreteUpperMap : PALETTE.concreteUpper) : map ? PALETTE.concreteMap : PALETTE.concrete, step);
+    if (moving) invalidate();
     if (isSelected) {
       targetSeat.copy(PALETTE.selected);
-      targetEmissive.copy(PALETTE.selected).multiplyScalar(0.55);
+      targetEmissive.copy(PALETTE.selected).multiplyScalar(0.4);
       targetStandEm.copy(PALETTE.selected).multiplyScalar(0.12);
     } else if (isHovered && interactive) {
       targetSeat.copy(status.soldOut ? PALETTE.unavailable : PALETTE.hover);
@@ -94,8 +115,8 @@ function Sector({ sector, matchId, interactive, picking, background, hidden, sea
     } else {
       targetSeat.copy(base);
       // while choosing seats the neighbours fade further: their colours must not read as free seats
-      if (dimOthers) targetSeat.lerp(PALETTE.unavailable, background ? 0.88 : 0.45);
-      targetEmissive.copy(base).multiplyScalar(status.soldOut || background ? 0 : 0.08);
+      if (dimOthers) targetSeat.lerp(PALETTE.unavailable, background ? 0.88 : map ? 0.62 : 0.45);
+      targetEmissive.copy(base).multiplyScalar(status.soldOut || background ? 0 : map && !dimOthers ? 0.24 : 0.08);
       targetStandEm.setRGB(0, 0, 0);
     }
     if (seatMat.current) {
@@ -105,7 +126,7 @@ function Sector({ sector, matchId, interactive, picking, background, hidden, sea
     if (standMat.current) {
       if (sector.tier === 'box') {
         const glassEm = isSelected ? PALETTE.selected : isHovered ? PALETTE.hover : status.soldOut ? PALETTE.unavailable : PALETTE.vip;
-        targetStandEm.copy(glassEm).multiplyScalar(isSelected ? 0.8 : status.soldOut ? 0.15 : 0.45);
+        targetStandEm.copy(glassEm).multiplyScalar(revealed ? 0.16 : isSelected ? 0.8 : status.soldOut ? 0.15 : 0.45);
         if (lookingThrough) targetStandEm.setRGB(0, 0, 0);
       }
       standMat.current.emissive.lerp(targetStandEm, k);
@@ -141,14 +162,12 @@ function Sector({ sector, matchId, interactive, picking, background, hidden, sea
             roughness={0.1}
             metalness={0.6}
             transparent
-            opacity={lookingThrough ? CLEAR_GLASS : 0.88}
-            depthWrite={!lookingThrough}
+            depthWrite={!lookingThrough && !revealed}
             side={THREE.DoubleSide}
           />
         ) : (
           <meshStandardMaterial
             ref={standMat}
-            color={sector.tier === 'upper' ? PALETTE.concreteUpper : PALETTE.concrete}
             roughness={0.92}
             side={THREE.DoubleSide}
           />
@@ -158,8 +177,8 @@ function Sector({ sector, matchId, interactive, picking, background, hidden, sea
         <instancedMesh
           ref={seatsRef}
           args={[fullSeatGeo, undefined, layout.capacity]}
-          geometry={seatGeo}
-          userData={{ fullGeometry: fullSeatGeo }}
+          geometry={backdrop ? farSeatGeo : seatGeo}
+          userData={{ fullGeometry: fullSeatGeo, sectorId: sector.id, restColor: base }}
           visible={!picking}
           raycast={noRaycast}
         >
@@ -191,7 +210,7 @@ function Pitch() {
       {[[-52.5, -34], [-52.5, 34], [52.5, -34], [52.5, 34]].map(([x, z]) => (
         <mesh key={`${x}${z}`} position={[x, 0.75, z]} raycast={noRaycast}>
           <cylinderGeometry args={[0.03, 0.03, 1.5, 6]} />
-          <meshStandardMaterial color="#f5f5f5" emissive="#c8ff2e" emissiveIntensity={0.15} />
+          <meshStandardMaterial color="#f5f5f5" emissive="#ffc21a" emissiveIntensity={0.15} />
         </mesh>
       ))}
     </group>
@@ -240,7 +259,11 @@ function Dugout({ x }) {
 // ─────────────────────────────────────────────────────────────────
 // Structure: concourse, ribbon board, façade, roof
 // ─────────────────────────────────────────────────────────────────
-function Structure({ showRoof, cutaway }) {
+function Structure({ showRoof, cutaway, explorer }) {
+  // choosing a sector: the roof becomes a ghost and the structure steps back
+  const ghost = useStore((s) => explorer && surveying(s));
+  // the LED boards compete with the seats while choosing; full strength from the seat itself
+  const quiet = useStore((s) => explorer && s.cameraMode !== 'pov');
   const ribbonTex = useMemo(() => makeRibbonTexture(), []);
   const [, force] = useState(0);
   const invalidate = useThree((s) => s.invalidate);
@@ -257,13 +280,32 @@ function Structure({ showRoof, cutaway }) {
 
   const { camera } = useThree();
   const roofMat = useRef();
-  useFrame((_, dt) => {
+  const ribbonMat = useRef();
+  const lowerRibbonMat = useRef();
+  const finMat = useRef();
+  const fasciaMat = useRef();
+  const roofTopMat = useRef();
+  const trussMat = useRef();
+  const lampMat = useRef();
+  useFrame(({ invalidate }, dt) => {
+    const k = fadeStep(dt);
+    const board = quiet ? '#8a90a2' : '#ffffff';
+    const moving = [
+      fadeColor(ribbonMat.current, board, k),
+      fadeColor(lowerRibbonMat.current, board, k),
+      fadeColor(finMat.current, ghost ? '#4b5473' : '#d7dbe3', k),
+      fadeColor(fasciaMat.current, ghost ? '#7d87a6' : '#e9edf3', k),
+      fadeColor(roofTopMat.current, ghost ? '#5d6787' : '#e9edf3', k),
+      fadeColor(lampMat.current, ghost ? '#9a9788' : '#fffbea', k),
+      fadeOpacity(trussMat.current, ghost ? 0.14 : 1, k),
+    ];
+    if (moving.includes(true)) invalidate();
     if (!prefersReducedMotion()) ribbonTex.offset.x -= Math.min(dt, 0.1) * 0.035;
     // seen from under the roof, fade it and hide the trusses so the stands stay readable
     const above = camera.position.y > ROOF_H + 1.5;
     if (trussRef.current) trussRef.current.visible = above;
     if (roofMat.current) {
-      const target = above ? 0.55 : 0.18;
+      const target = ghost ? 0.05 : above ? 0.55 : 0.18;
       roofMat.current.opacity += (target - roofMat.current.opacity) * Math.min(1, Math.min(dt, 0.05) * 6);
     }
   });
@@ -369,15 +411,15 @@ function Structure({ showRoof, cutaway }) {
         <meshStandardMaterial color="#141a24" emissive="#ffcf99" emissiveIntensity={0.05} roughness={0.3} metalness={0.4} side={THREE.DoubleSide} />
       </mesh>
       <mesh geometry={geos.ribbon} visible={!cutaway} raycast={noRaycast}>
-        <meshBasicMaterial map={ribbonTex} toneMapped={false} side={THREE.DoubleSide} />
+        <meshBasicMaterial ref={ribbonMat} map={ribbonTex} toneMapped={false} side={THREE.DoubleSide} />
       </mesh>
       <mesh geometry={geos.lowerRibbon} raycast={noRaycast}>
-        <meshBasicMaterial map={ribbonTex} toneMapped={false} side={THREE.DoubleSide} />
+        <meshBasicMaterial ref={lowerRibbonMat} map={ribbonTex} toneMapped={false} side={THREE.DoubleSide} />
       </mesh>
 
       <instancedMesh ref={finRef} args={[undefined, undefined, fins.length]} raycast={noRaycast} frustumCulled={false}>
         <boxGeometry args={[0.38, ROOF_H + 1.2, 1.8]} />
-        <meshStandardMaterial color="#d7dbe3" roughness={0.45} metalness={0.3} />
+        <meshStandardMaterial ref={finMat} roughness={0.45} metalness={0.3} />
       </instancedMesh>
 
       <group visible={showRoof}>
@@ -388,24 +430,24 @@ function Structure({ showRoof, cutaway }) {
             roughness={0.35}
             metalness={0.2}
             transparent
-            opacity={0.55}
+            opacity={explorer ? 0.05 : 0.55}
             depthWrite={false}
             side={THREE.DoubleSide}
           />
         </mesh>
         <mesh geometry={geos.roofFascia} raycast={noRaycast}>
-          <meshStandardMaterial color="#e9edf3" emissive="#ffffff" emissiveIntensity={0.08} side={THREE.DoubleSide} />
+          <meshStandardMaterial ref={fasciaMat} emissive="#ffffff" emissiveIntensity={ghost ? 0 : 0.08} side={THREE.DoubleSide} />
         </mesh>
         <mesh geometry={geos.roofTop} raycast={noRaycast}>
-          <meshStandardMaterial color="#e9edf3" side={THREE.DoubleSide} />
+          <meshStandardMaterial ref={roofTopMat} side={THREE.DoubleSide} />
         </mesh>
         <instancedMesh ref={trussRef} args={[undefined, undefined, trusses.length]} raycast={noRaycast} frustumCulled={false}>
           <boxGeometry args={[0.45, 0.7, trussLen]} />
-          <meshStandardMaterial color="#eef1f6" roughness={0.5} metalness={0.4} />
+          <meshStandardMaterial color="#eef1f6" roughness={0.5} metalness={0.4} transparent={explorer} ref={trussMat} depthWrite={!ghost} />
         </instancedMesh>
         <instancedMesh ref={lampRef} args={[undefined, undefined, lamps.length]} raycast={noRaycast} frustumCulled={false}>
           <boxGeometry args={[1.8, 0.35, 0.9]} />
-          <meshBasicMaterial color="#fffbea" toneMapped={false} />
+          <meshBasicMaterial ref={lampMat} toneMapped={false} />
         </instancedMesh>
       </group>
     </group>
@@ -461,30 +503,49 @@ function Sky() {
   );
 }
 
-function CompassLabels() {
-  // on narrow screens the same sprite covers much more of the picture
-  const narrow = useThree((s) => s.size.width <= 860);
-  const labels = useMemo(
-    () => [
-      { t: 'N', p: [-HX - (narrow ? 19 : 26), ROOF_H + 9, 0] },
-      { t: 'S', p: [HX + (narrow ? 19 : 26), ROOF_H + 9, 0] },
-      { t: 'L', p: [0, ROOF_H + 9, -HZ - 26] },
-      { t: 'O', p: [0, ROOF_H + 9, HZ + 26] },
-    ].map((l) => ({ ...l, tex: makeLabelTexture(l.t) })),
-    [narrow],
+/** Aisles drawn where one sector ends and the next begins: a single mesh for the whole bowl. */
+function Dividers() {
+  const geometry = useMemo(() => {
+    const strips = ['lower', 'upper'].flatMap((tier) => {
+      const t = tier === 'upper' ? UPPER : LOWER;
+      const slope = [[t.d0 - 0.2, t.h0 + 1], [t.dEnd, t.hEnd + 1]];
+      return SECTORS.filter((s) => s.tier === tier).map((s) => sweepProfile(slope, s.range[0] - 0.45, s.range[0] + 0.45));
+    });
+    return mergeGeometries(strips);
+  }, []);
+  return (
+    <mesh geometry={geometry} userData={{ overlay: true }} raycast={noRaycast}>
+      <meshBasicMaterial color="#c4bfae" side={THREE.DoubleSide} toneMapped={false} />
+    </mesh>
   );
+}
+
+/** Where the compass letters stand: just outside the façade, low enough not to cover the pitch. */
+export const COMPASS = [
+  { t: 'N', p: [-HX - OUTER_D - 8, 6, 0] },
+  { t: 'S', p: [HX + OUTER_D + 8, 6, 0] },
+  { t: 'L', p: [0, 6, -HZ - OUTER_D - 8] },
+  { t: 'O', p: [0, 6, HZ + OUTER_D + 8] },
+];
+
+function CompassLabels() {
+  const labels = useMemo(() => COMPASS.map((l) => ({ ...l, tex: makeSignTexture(l.t, 1) })), []);
+  // seen from farther away on narrow screens, so drawn larger
+  const narrow = useThree((s) => s.size.width <= 860);
   return labels.map((l) => (
-    <sprite key={l.t} position={l.p} scale={narrow ? [12, 6, 1] : [16, 8, 1]} raycast={noRaycast}>
-      <spriteMaterial map={l.tex} transparent depthWrite={false} />
+    <sprite key={l.t} position={l.p} scale={narrow ? [11, 11, 1] : [8, 8, 1]} raycast={noRaycast}>
+      {/* the letters sit behind the façade on two sides: they are always drawn */}
+      <spriteMaterial map={l.tex} transparent depthWrite={false} depthTest={false} />
     </sprite>
   ));
 }
 
-export default function Stadium({ matchId, interactive = false, picking = null }) {
+export default function Stadium({ matchId, interactive = false, picking = null, highlight }) {
   const roof = useStore((s) => s.roof);
   // the roof would hide the seats being chosen; it comes back in the view from a seat
   const roofOff = useStore((s) => !!picking && s.cameraMode !== 'pov');
   const cameraMode = useStore((s) => s.cameraMode);
+  const dividers = useStore((s) => interactive && !picking && surveying(s));
   // choosing a box seat: the upper tier and its ribbon board hang in front of the boxes
   const cutaway = roofOff && SECTORS.some((s) => s.id === picking && s.tier === 'box');
   const fullSeatGeo = useMemo(() => makeSeatGeometry(), []);
@@ -509,9 +570,10 @@ export default function Stadium({ matchId, interactive = false, picking = null }
       <Ground />
       <Pitch />
       {SECTORS.map((s) => (
-        <Sector key={s.id} sector={s} matchId={matchId} interactive={interactive && !picking} picking={picking === s.id} background={!!picking && picking !== s.id} hidden={cutaway && s.id === 'oeste-sup'} seatGeo={near ? fullSeatGeo : farSeatGeo} fullSeatGeo={fullSeatGeo} />
+        <Sector key={s.id} highlight={highlight} sector={s} matchId={matchId} interactive={interactive && !picking} explorer={interactive} picking={picking === s.id} background={!!picking && picking !== s.id} hidden={cutaway && s.id === 'oeste-sup'} seatGeo={near ? fullSeatGeo : farSeatGeo} farSeatGeo={farSeatGeo} fullSeatGeo={fullSeatGeo} />
       ))}
-      <Structure showRoof={interactive ? roof && !roofOff : true} cutaway={cutaway} />
+      <Structure showRoof={interactive ? roof && !roofOff : true} cutaway={cutaway} explorer={interactive} />
+      {dividers && <Dividers />}
       {interactive && cameraMode === 'overview' && <CompassLabels />}
     </group>
   );

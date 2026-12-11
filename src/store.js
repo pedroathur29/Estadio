@@ -3,12 +3,33 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import { FEATURED, MATCH_BY_ID, sectorStatus } from './data/matches';
 import { SECTOR_BY_ID } from './data/sectors';
 import { parseUrl, replaceUrl, syncHistory } from './lib/history';
+import { withTicket } from './lib/transition';
 
 // 'instant' ignores the CSS `scroll-behavior: smooth`, so a new screen starts at the top at once
 const scrollTop = () => window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
 
 /** Identifies a selection: a seat message is only shown while it stays the same. */
 export const selectionSig = (s) => `${s.matchId}|${s.sectorId}|${s.seats.map((x) => x.key).join()}`;
+
+/** Sector the chosen seats belong to, which may not be the one open on screen. */
+const seatsOwner = (s) => (s.seats.length ? s.seatsSector || s.sectorId : null);
+
+/** As many tickets as asked, within what the sector can still sell (at most 6). */
+const clampQty = (matchId, sectorId, qty) => Math.max(1, Math.min(qty, 6, sectorStatus(matchId, sectorId).available));
+
+/**
+ * Where step `i` of the purchase (0 sector, 1 seats, 2 summary) can lead right now, or null when
+ * its previous steps are not complete.
+ */
+export function stepTarget(s, i) {
+  if (s.view === 'confirm') return null;
+  if (i === 0) return { view: 'stadium' };
+  const sectorId = s.sectorId || seatsOwner(s);
+  if (!sectorId || sectorStatus(s.matchId, sectorId).soldOut) return null;
+  if (i === 1) return { view: 'seats', sectorId };
+  const complete = s.seats.length === s.qty && seatsOwner(s) === sectorId;
+  return i === 2 && complete ? { view: 'summary', sectorId } : null;
+}
 
 const createStore = (set, get) => ({
   // navigation: home | match | stadium | seats | summary | confirm | tickets | guide | plans
@@ -29,6 +50,7 @@ const createStore = (set, get) => ({
   hoverSeat: null,
   povSeat: null, // seat key whose view is being shown
   seatInsets: null, // small screens: pixels the panels cover above and below the 3D seats
+  stageInsets: null, // stadium screen: pixels the panels cover on each side
   seatMessage: null, // { text, sig }: feedback about the last seat tapped
   captureId: null,
   resetTick: 0,
@@ -38,25 +60,68 @@ const createStore = (set, get) => ({
   qty: 2,
   seats: [], // { key, row, col, label }
   ticketTypes: {}, // key -> 'inteira' | 'meia'
+  seatsSector: null, // sector the chosen seats belong to
+  pendingSwitch: null, // { kind, matchId, sectorId } waiting for the buyer to give up the seats
   payment: 'pix',
   order: null,
 
   go(view, pageId = null) {
     // heading to the seat map on purpose starts a new purchase
-    set(view === 'seats' ? { view, pageId, order: null } : { view, pageId });
-    scrollTop();
+    withTicket({ view, seatView: get().seatView }, () => {
+      set(view === 'seats' ? { view, pageId, order: null, pendingSwitch: null } : { view, pageId, pendingSwitch: null });
+      scrollTop();
+    });
+  },
+  goStep(i) {
+    const target = stepTarget(get(), i);
+    if (!target) return;
+    if (target.sectorId && target.sectorId !== get().sectorId) get().selectSector(target.sectorId);
+    get().go(target.view);
+  },
+  confirmSwitch() {
+    const next = get().pendingSwitch;
+    if (!next) return;
+    set({ pendingSwitch: null, seats: [], ticketTypes: {}, seatsSector: null });
+    if (next.kind === 'match') get().openMatch(next.matchId, next.sectorId);
+    else if (next.kind === 'buy') get().buySector(next.matchId, next.sectorId);
+    else get().selectSector(next.sectorId);
+  },
+  cancelSwitch() {
+    set({ pendingSwitch: null });
   },
   redirect(view) {
     replaceUrl(view);
     set({ view, pageId: null });
   },
-  openMatch(matchId) {
-    set({ matchId, view: 'stadium', pageId: null, sectorId: null, cameraMode: 'overview', seats: [], ticketTypes: {}, qty: 2, resetTick: get().resetTick + 1 });
+  /** The stadium of one match, with `sectorId` already open when given. */
+  openMatch(matchId, sectorId = null) {
+    const held = seatsOwner(get());
+    if (held && matchId !== get().matchId) {
+      set({ pendingSwitch: { kind: 'match', matchId, sectorId } });
+      return;
+    }
+    if (held) {
+      // same match: the chosen seats stay, and their sector is shown again
+      set({ view: 'stadium', pageId: null, sectorId: held, cameraMode: 'sector', captureId: get().viewShots[held] ? null : held });
+    } else {
+      set({ matchId, view: 'stadium', pageId: null, sectorId: null, cameraMode: 'overview', seats: [], ticketTypes: {}, qty: 2, resetTick: get().resetTick + 1 });
+    }
+    if (sectorId) get().selectSector(sectorId);
     scrollTop();
   },
   /** Straight to the seat map of one sector, without going through the 3D stadium. */
   buySector(matchId, sectorId) {
-    const qty = Math.max(1, Math.min(2, sectorStatus(matchId, sectorId).available));
+    const held = seatsOwner(get());
+    if (held && (matchId !== get().matchId || sectorId !== held)) {
+      set({ pendingSwitch: { kind: 'buy', matchId, sectorId } });
+      return;
+    }
+    if (held) {
+      set({ sectorId, view: 'seats', pageId: null, order: null, cameraMode: 'sector', captureId: get().viewShots[sectorId] ? null : sectorId });
+      scrollTop();
+      return;
+    }
+    const qty = clampQty(matchId, sectorId, 2);
     set({
       matchId,
       sectorId,
@@ -78,12 +143,17 @@ const createStore = (set, get) => ({
       set({ sectorId: null, cameraMode: 'overview', resetTick: get().resetTick + 1 });
       return;
     }
+    const held = seatsOwner(get());
+    if (held && sectorId !== held) {
+      set({ pendingSwitch: { kind: 'sector', sectorId } });
+      return;
+    }
     const changed = sectorId !== get().sectorId;
     set({
       sectorId,
       cameraMode: 'sector',
-      seats: changed ? [] : get().seats,
-      ticketTypes: changed ? {} : get().ticketTypes,
+      qty: held ? get().qty : clampQty(get().matchId, sectorId, get().qty),
+      ticketTypes: held || !changed ? get().ticketTypes : {},
       seatBlock: changed ? null : get().seatBlock,
       povSeat: null,
       captureId: get().viewShots[sectorId] ? get().captureId : sectorId,
@@ -135,7 +205,7 @@ const createStore = (set, get) => ({
     if (exists) {
       set({ seats: seats.filter((s) => s.key !== seat.key) });
     } else if (seats.length < qty) {
-      set({ seats: [...seats, seat] });
+      set({ seats: [...seats, seat], seatsSector: get().sectorId });
     } else {
       // replace the oldest pick so the user never gets stuck, and say so
       const next = [...seats.slice(1), seat];
@@ -163,8 +233,10 @@ const createStore = (set, get) => ({
     set({ payment });
   },
   placeOrder(order) {
-    set({ order, view: 'confirm', seats: [], ticketTypes: {} });
-    scrollTop();
+    withTicket({ view: 'confirm' }, () => {
+      set({ order, view: 'confirm', seats: [], ticketTypes: {} });
+      scrollTop();
+    });
   },
   restart() {
     set({ view: 'home', pageId: null, sectorId: null, seats: [], ticketTypes: {}, order: null, cameraMode: 'overview' });
@@ -177,7 +249,7 @@ export const useStore = create(
     // the purchase survives a reload and is discarded when the tab is closed
     name: 'arena-pass',
     storage: createJSONStorage(() => window.sessionStorage),
-    partialize: ({ matchId, sectorId, qty, seats, ticketTypes, payment, order, seatView }) => ({ matchId, sectorId, qty, seats, ticketTypes, payment, order, seatView }),
+    partialize: ({ matchId, sectorId, qty, seats, seatsSector, ticketTypes, payment, order, seatView }) => ({ matchId, sectorId, qty, seats, seatsSector, ticketTypes, payment, order, seatView }),
     merge: (saved, current) => {
       if (!saved || !MATCH_BY_ID[saved.matchId] || (saved.sectorId && !SECTOR_BY_ID[saved.sectorId])) return current;
       const state = { ...current, ...saved };

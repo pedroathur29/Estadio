@@ -2,12 +2,17 @@ import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import ErrorBoundary from '../components/ErrorBoundary';
 import { webglAvailable } from '../lib/webgl';
 import MiniMap from '../components/MiniMap';
-import { Logo, Steps } from '../components/Chrome';
+import { Logo, StageTag, Steps } from '../components/Chrome';
 import Matchbar from '../components/Matchbar';
+import LiveTicket from '../components/LiveTicket';
 import { SECTORS, SECTOR_BY_ID, seatLayout } from '../data/sectors';
-import { MATCH_BY_ID, sectorStatus } from '../data/matches';
-import { GATES_OPEN_MS, gateFor } from '../data/content';
-import { fmtTime, money } from '../lib/format';
+import { MATCH_BY_ID, minPrice, sectorStatus } from '../data/matches';
+import { money } from '../lib/format';
+import { computeTotals } from '../lib/pricing';
+import { usePrice } from '../lib/usePrice';
+import { useExit } from '../lib/useExit';
+import { useSheetRise } from '../lib/useSheetRise';
+import { lastFrame } from '../three/handoff';
 import { useStore } from '../store';
 
 // three.js is downloaded only when a 3D view is needed; a new lazy() allows retrying a failed download
@@ -40,6 +45,7 @@ function SectorList({ matchId, onPick }) {
   const sectorId = useStore((s) => s.sectorId);
   const hoveredId = useStore((s) => s.hoveredId);
   const setHovered = useStore((s) => s.setHovered);
+  const { price } = usePrice();
   const [byPrice, setByPrice] = useState(false);
   // by tier, or a single list from the cheapest, with sold-out sectors last
   const rank = (s) => {
@@ -72,9 +78,10 @@ function SectorList({ matchId, onPick }) {
                   <span className={`sl-swatch ${st.soldOut ? 'off' : s.kind === 'vip' ? 'vip' : 'std'}`} />
                   <span className="sl-name">
                     {s.name}
-                    <small className={`tone-${toneOf(st)}`}>{availabilityLabel(st)}</small>
+                    {/* only worth a line when it should change the choice */}
+                    {toneOf(st) === 'ok' ? <span className="sr-only">, disponível</span> : <small className={`tone-${toneOf(st)}`}>{availabilityLabel(st)}</small>}
                   </span>
-                  <span className="sl-price">{st.soldOut ? '—' : money(st.price)}</span>
+                  <span className="sl-price">{st.soldOut ? '—' : price(st.price)}</span>
                 </button>
               );
             })}
@@ -117,108 +124,132 @@ function FieldView({ sector, no3d }) {
   );
 }
 
-function SectorPanel({ matchId, sector, onClose, no3d }) {
+function SectorPanel({ matchId, sector, onClose, no3d, leaving }) {
   const st = sectorStatus(matchId, sector.id);
-  const qty = useStore((s) => s.qty);
-  const setQty = useStore((s) => s.setQty);
   const go = useStore((s) => s.go);
   const selectSector = useStore((s) => s.selectSector);
-  const maxQty = Math.min(6, st.available);
-  const q = Math.min(qty, Math.max(1, maxQty));
+  const { price, note, member } = usePrice();
+  // seats already chosen in this sector are shown on the ticket
+  const seats = useStore((s) => s.seats);
+  const ticketTypes = useStore((s) => s.ticketTypes);
+  const owner = useStore((s) => s.seatsSector);
+  const held = owner === sector.id ? computeTotals(st.price, seats, ticketTypes, member) : null;
+  // small screens: the sheet starts short, so the stadium stays in view
+  const [details, setDetails] = useState(false);
+  const sheetRef = useSheetRise(details);
+  const scrollRef = useRef(null);
+  const fade = useRef(null);
+  const shown = useRef(sector.id);
+  useLayoutEffect(() => {
+    if (shown.current === sector.id) return;
+    shown.current = sector.id;
+    scrollRef.current.scrollTop = 0; // a new sector is read from the top
+    fade.current?.animate?.([{ opacity: 0.25 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' });
+  }, [sector.id]);
   const alternatives = st.soldOut
     ? SECTORS.filter((s) => s.id !== sector.id && s.tier === sector.tier && !sectorStatus(matchId, s.id).soldOut).slice(0, 3)
     : [];
 
   return (
-    <aside className="sector-panel" key={sector.id} aria-label={`Setor ${sector.name}`}>
-      <div className="sp-head">
-        <div>
-          <span className="sp-kicker">
-            {TIER_LABEL[sector.tier]}
-            {sector.kind === 'vip' && <span className="tag tag-vip">VIP</span>}
-            {sector.kind === 'visitor' && <span className="tag">Visitante</span>}
-          </span>
-          <h2>{sector.name}</h2>
+    <aside ref={sheetRef} className={`sector-panel paper ${details ? 'is-open' : ''} ${leaving ? 'is-leaving' : ''}`} inert={leaving ? '' : undefined} aria-label={`Setor ${sector.name}`}>
+      <button className="icon-btn sp-close" onClick={onClose} aria-label="Fechar setor e voltar à visão geral">
+        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" /></svg>
+      </button>
+
+      <div className="sp-scroll" ref={scrollRef}>
+        <div className="sp-content" ref={fade}>
+        <LiveTicket
+          variant="sector"
+          matchId={matchId}
+          sectorId={sector.id}
+          hint={
+            <>
+              {TIER_LABEL[sector.tier]}
+              {sector.kind === 'vip' && <span className="tag tag-vip">VIP</span>}
+              {sector.kind === 'visitor' && <span className="tag">Visitante</span>}
+            </>
+          }
+          lines={held?.lines}
+          footer={
+            <div className="sp-price">
+              {held?.lines.length ? (
+                <div>
+                  <span className="label">
+                    {held.lines.length} {held.lines.length > 1 ? 'lugares marcados' : 'lugar marcado'}, {note}
+                  </span>
+                  <strong>{money(held.total)}</strong>
+                </div>
+              ) : (
+                <div>
+                  <span className="label">Inteira, {note}</span>
+                  <strong className={st.soldOut ? 'strike' : ''}>{price(st.price)}</strong>
+                  <small>Meia-entrada: {price(st.price / 2)}</small>
+                </div>
+              )}
+              <div className="sp-avail">
+                <span className="label">{availabilityLabel(st)}</span>
+                <AvailBar st={st} />
+                <small>
+                  {st.soldOut ? 'Nenhum lugar livre' : `${st.available.toLocaleString('pt-BR')} de ${st.capacity.toLocaleString('pt-BR')} lugares`}
+                </small>
+              </div>
+            </div>
+          }
+        />
+
+        <div className="sp-view sp-more">
+          <FieldView sector={sector} no3d={no3d} />
         </div>
-        <button className="icon-btn" onClick={onClose} aria-label="Fechar setor e voltar à visão geral">
-          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" /></svg>
-        </button>
-      </div>
 
-      <div className="sp-scroll">
-        <FieldView sector={sector} no3d={no3d} />
+        <p className="sp-blurb sp-more">{sector.blurb}</p>
 
-        <div className="sp-price">
-          <div>
-            <span className="label">Preço por ingresso</span>
-            <strong className={st.soldOut ? 'strike' : ''}>{money(st.price)}</strong>
-            <small>Meia-entrada: {money(st.price / 2)}</small>
-          </div>
-          <div className="sp-avail">
-            <span className="label">{availabilityLabel(st)}</span>
-            <AvailBar st={st} />
-            <small>
-              {st.soldOut ? 'Nenhum lugar livre' : `${st.available.toLocaleString('pt-BR')} de ${st.capacity.toLocaleString('pt-BR')} lugares`}
-            </small>
-          </div>
-        </div>
-
-        <p className="sp-blurb">{sector.blurb}</p>
-
-        <div className="sp-facts">
-          <div className="sp-map">
-            <MiniMap matchId={matchId} selectedId={sector.id} onSelect={selectSector} showCone />
-          </div>
-          <dl className="rows">
-            <div><dt>Portão</dt><dd>{gateFor(sector).id}</dd></div>
-            <div><dt>Abre às</dt><dd>{fmtTime(new Date(MATCH_BY_ID[matchId].date.getTime() - GATES_OPEN_MS))}</dd></div>
-            <div><dt>Filas</dt><dd>{seatLayout(sector).rows.length}</dd></div>
-            <div><dt>Lado</dt><dd>{sector.side}</dd></div>
-          </dl>
-        </div>
+        <dl className="sp-facts sp-more">
+          <div><dt>Filas</dt><dd>{seatLayout(sector).rows.length}</dd></div>
+          <div><dt>Lado</dt><dd>{sector.side}</dd></div>
+        </dl>
 
         {st.soldOut && alternatives.length > 0 && (
           <div className="sp-alt">
             <span className="label">Setores com lugares no mesmo nível</span>
             {alternatives.map((a) => (
               <button key={a.id} className="chip" onClick={() => selectSector(a.id)}>
-                {a.name} · {money(sectorStatus(matchId, a.id).price)}
+                {a.name} · {price(sectorStatus(matchId, a.id).price)}
               </button>
             ))}
           </div>
         )}
+        </div>
       </div>
 
       <div className="sp-foot">
+        <button className="btn btn-outline sp-toggle" onClick={() => setDetails((v) => !v)} aria-expanded={details}>
+          {details ? 'Recolher' : 'Vista e detalhes'}
+        </button>
         {st.soldOut ? (
           <button className="btn btn-primary btn-block" disabled>
             Setor esgotado
           </button>
         ) : (
-          <>
-            <div className="qty">
-              <span className="label">Ingressos</span>
-              <div className="stepper">
-                <button onClick={() => setQty(Math.max(1, q - 1))} disabled={q <= 1} aria-label="Diminuir quantidade">−</button>
-                <output aria-live="polite">{q}</output>
-                <button onClick={() => setQty(Math.min(maxQty, q + 1))} disabled={q >= maxQty} aria-label="Aumentar quantidade">+</button>
-              </div>
-              <span className="qty-total">{money(st.price * q)}</span>
-            </div>
-            <button
-              className="btn btn-primary btn-block"
-              onClick={() => {
-                setQty(q);
-                go('seats');
-              }}
-            >
-              {no3d ? 'Escolher assentos' : 'Escolher meu lugar'}
-              <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
-            </button>
-          </>
+          <button className="btn btn-primary btn-block" onClick={() => go('seats')}>
+            {no3d ? 'Escolher assentos' : 'Escolher meu lugar'}
+            <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          </button>
         )}
       </div>
     </aside>
+  );
+}
+
+/** Price on the ticket before any seat: the sector's, or the cheapest of the match. */
+function FromPrice({ matchId, sectorId }) {
+  const { price, note } = usePrice();
+  return (
+    <p className="lt-from">
+      <span>
+        {sectorId ? 'Inteira' : 'A partir de'}, {note}
+      </span>
+      <b>{price(sectorId ? sectorStatus(matchId, sectorId).price : minPrice(matchId))}</b>
+    </p>
   );
 }
 
@@ -243,6 +274,7 @@ function Stage3DFallback({ matchId, onRetry }) {
 function Tooltip({ matchId, stageRef }) {
   const hoveredId = useStore((s) => s.hoveredId);
   const selectedId = useStore((s) => s.sectorId);
+  const { price } = usePrice();
   const ref = useRef(null);
   const pos = useRef(null);
   const place = useCallback(() => {
@@ -282,7 +314,7 @@ function Tooltip({ matchId, stageRef }) {
     <div className="tooltip" ref={ref}>
       <strong>{s.name}</strong>
       <span>
-        {st.soldOut ? 'Esgotado' : `${money(st.price)} · ${availabilityLabel(st).toLowerCase()}`}
+        {st.soldOut ? 'Esgotado' : `${price(st.price)} · ${availabilityLabel(st).toLowerCase()}`}
       </span>
     </div>
   );
@@ -307,9 +339,9 @@ function Controls() {
   const cameraMode = useStore((s) => s.cameraMode);
   return (
     <div className="controls" role="toolbar" aria-label="Controles da câmera">
-      <button onClick={overview} className={cameraMode === 'overview' ? 'is-on' : ''} title="Visão geral">
+      <button onClick={overview} className={cameraMode === 'overview' ? 'is-on' : ''} title="Visão geral" aria-label="Visão geral">
         <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="6" fill="none" stroke="currentColor" strokeWidth="2" /><rect x="8" y="9.5" width="8" height="5" rx="1" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>
-        <span>Visão geral</span>
+
       </button>
       <button onClick={() => zoom(-1)} title="Afastar" aria-label="Afastar">
         <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" /></svg>
@@ -317,9 +349,9 @@ function Controls() {
       <button onClick={() => zoom(1)} title="Aproximar" aria-label="Aproximar">
         <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" /></svg>
       </button>
-      <button onClick={toggleRoof} className={roof ? 'is-on' : ''} title="Mostrar ou ocultar cobertura" aria-pressed={roof}>
+      <button onClick={toggleRoof} className={roof ? 'is-on' : ''} title="Mostrar ou ocultar cobertura" aria-label="Cobertura" aria-pressed={roof}>
         <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11c3-4 15-4 18 0M5 11v7M19 11v7M9 18h6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
-        <span>Cobertura</span>
+
       </button>
     </div>
   );
@@ -359,9 +391,13 @@ export default function StadiumPage() {
   const go = useStore((s) => s.go);
   const match = MATCH_BY_ID[matchId];
   const sector = sectorId ? SECTOR_BY_ID[sectorId] : null;
+  // the panel keeps its sector for the moment it takes to leave
+  const [panel, panelLeaving] = useExit(sector, 180);
   const [listOpen, setListOpen] = useState(false);
   const [hint, setHint] = useState(true);
   const [ready, setReady] = useState(false);
+  const [snapshot] = useState(lastFrame);
+  const onDrawn = useCallback(() => setReady(true), []);
   const [no3d, setNo3d] = useState(() => !webglAvailable());
   const stageRef = useRef();
   const lose3d = useCallback(() => {
@@ -376,11 +412,13 @@ export default function StadiumPage() {
   }, []);
 
   useEffect(() => {
-    const t = setTimeout(() => setReady(true), 350);
+    // the veil goes with the first frames; this is only for when none come
+    const t = setTimeout(() => setReady(true), 4000);
     const h = setTimeout(() => setHint(false), 7000);
     const onKey = (e) => {
       if (e.key === 'Escape') {
         const st = useStore.getState();
+        if (st.pendingSwitch) return; // Esc answers the question on screen
         if (st.cameraMode === 'pov') st.setCameraMode('sector');
         else if (st.sectorId) st.selectSector(null);
       }
@@ -402,8 +440,42 @@ export default function StadiumPage() {
 
   const pov = cameraMode === 'pov' && sector;
 
+  // tells the camera how much of the screen the panels cover, so the stadium is framed in the rest
+  const rootRef = useRef(null);
+  const hasSector = !!sector;
+  useLayoutEffect(() => {
+    if (pov) return undefined;
+    const root = rootRef.current;
+    const get = (name) => root.querySelector(`:scope > .${name}`);
+    const measure = () => {
+      const top = get('topbar').offsetHeight;
+      const list = get('list-panel');
+      const panel = root.querySelector(':scope > .sector-panel:not(.is-leaving)');
+      const dock = get('bottom-dock');
+      let next;
+      if (window.innerWidth <= 860) {
+        if (panel?.classList.contains('is-open')) return; // an expanded sheet does not move the camera
+        const sheet = panel || (list.classList.contains('is-open') ? list : null);
+        next = { top, right: 0, left: 0, bottom: sheet ? sheet.offsetHeight : dock.offsetHeight };
+      } else {
+        // with a sector open the list is only a passing overlay
+        next = { top, right: panel?.offsetWidth ?? 0, left: panel ? 0 : list.offsetWidth, bottom: dock.offsetHeight + 14 };
+      }
+      const now = useStore.getState().stageInsets;
+      if (!now || Object.keys(next).some((k) => Math.abs(now[k] - next[k]) > 6)) useStore.setState({ stageInsets: next });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    [get('sector-panel'), get('bottom-dock'), get('list-panel')].forEach((el) => el && observer.observe(el));
+    window.addEventListener('resize', measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [pov, hasSector, sectorId, listOpen]);
+
   return (
-    <div className={`explorer ${pov ? 'is-pov' : ''} ${sector ? 'has-sector' : ''}`}>
+    <div ref={rootRef} className={`explorer ${pov ? 'is-pov' : ''} ${sector ? 'has-sector' : ''}`}>
       <div
         className="stage"
         ref={stageRef}
@@ -420,12 +492,15 @@ export default function StadiumPage() {
                 </div>
               }
             >
-              <Explorer matchId={matchId} onContextLost={lose3d} />
+              <Explorer matchId={matchId} onContextLost={lose3d} onDrawn={onDrawn} />
             </Suspense>
           </ErrorBoundary>
         )}
         {!pov && !no3d && <Tooltip matchId={matchId} stageRef={stageRef} />}
-        <div className={`stage-veil ${ready ? 'is-gone' : ''}`} />
+        <div
+          className={`stage-veil ${ready || no3d ? 'is-gone' : ''} ${snapshot ? 'is-shot' : ''}`}
+          style={snapshot ? { backgroundImage: `url(${snapshot})` } : undefined}
+        />
       </div>
 
       <h1 className="sr-only">Escolha o setor no estádio</h1>
@@ -439,13 +514,15 @@ export default function StadiumPage() {
         </div>
         <Matchbar match={match} />
         <Steps current={0} />
+        <StageTag step={1} name={sector ? 'Setor' : 'Estádio'} />
       </div>
 
       {!pov && (
         <div id="sector-list-panel" className={`list-panel ${listOpen ? 'is-open' : ''}`}>
+          <LiveTicket variant="stub" matchId={matchId} sectorId={sectorId} footer={<FromPrice matchId={matchId} sectorId={sectorId} />} />
           <div className="lp-head">
             <h3>Setores</h3>
-            <span className="lp-sub">Clique no estádio ou na lista. Preços fictícios.</span>
+            <span className="lp-sub">Clique no estádio ou na lista. Preços com taxa, fictícios.</span>
           </div>
           <SectorList matchId={matchId} onPick={pick} />
         </div>
@@ -456,12 +533,17 @@ export default function StadiumPage() {
           {listOpen ? 'Fechar lista' : 'Lista de setores'}
         </button>
       )}
-
-      {sector && !pov && <SectorPanel matchId={matchId} sector={sector} onClose={() => selectSector(null)} no3d={no3d} />}
+      {panel && !pov && <SectorPanel matchId={matchId} sector={panel} leaving={panelLeaving} onClose={() => selectSector(null)} no3d={no3d} />}
       {pov && <PovBar sector={sector} matchId={matchId} />}
 
       {!pov && (
         <div className="bottom-dock">
+          <div className="dock-ticket">
+            <LiveTicket variant="stub" matchId={matchId} sectorId={sectorId} footer={<FromPrice matchId={matchId} sectorId={sectorId} />} />
+          </div>
+          <button className="list-toggle btn btn-ghost" onClick={() => setListOpen((v) => !v)} aria-expanded={listOpen} aria-controls="sector-list-panel">
+            {listOpen ? 'Fechar lista' : 'Lista de setores'}
+          </button>
           <Legend />
           {!no3d && <Controls />}
         </div>

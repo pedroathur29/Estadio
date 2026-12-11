@@ -1,9 +1,5 @@
 import { useMemo } from 'react';
-import Crest from './Crest';
-import { GATES_OPEN_MS, gateFor } from '../data/content';
-import { MATCH_BY_ID, TEAMS, VENUE } from '../data/matches';
-import { SECTOR_BY_ID } from '../data/sectors';
-import { fmtShort, fmtTime, money } from '../lib/format';
+import { IssuedTicket } from './LiveTicket';
 import { seeded } from '../lib/rng';
 
 /** Decorative QR-like pattern (not a real, scannable code). */
@@ -40,41 +36,5 @@ function FakeCode({ seed }) {
 
 /** One issued (demonstration) ticket of an order. */
 export default function PassTicket({ order, line }) {
-  const m = MATCH_BY_ID[order.matchId];
-  const sector = SECTOR_BY_ID[order.sectorId];
-  const home = TEAMS[m.home];
-  const away = TEAMS[m.away];
-  const date = new Date(order.matchDate);
-  return (
-    <article className="ticket">
-      <div className="tk-main">
-        <div className="tk-teams">
-          <Crest team={home} size={34} />
-          <strong>
-            {home.short} × {away.short}
-          </strong>
-          <Crest team={away} size={34} />
-        </div>
-        <p className="tk-meta">
-          {m.competition}, {fmtShort(date)} às {fmtTime(date)}
-        </p>
-        <dl className="tk-grid">
-          <div><dt>Setor</dt><dd>{sector.code}</dd></div>
-          <div><dt>Fila</dt><dd>{line.row}</dd></div>
-          <div><dt>Assento</dt><dd>{line.num}</dd></div>
-          <div><dt>Portão</dt><dd>{gateFor(sector).id}</dd></div>
-          <div><dt>Abertura</dt><dd>{fmtTime(new Date(date.getTime() - GATES_OPEN_MS))}</dd></div>
-          <div><dt>{line.type === 'meia' ? 'Meia' : 'Inteira'}</dt><dd>{money(line.value)}</dd></div>
-        </dl>
-        <p className="tk-meta">
-          {sector.name}, {VENUE.name}
-        </p>
-      </div>
-      <div className="tk-stub">
-        <FakeCode seed={`${order.code}-${line.key}`} />
-        <span className="tk-code">{order.code}</span>
-        <span className="tk-void">Ingresso demonstrativo, sem validade</span>
-      </div>
-    </article>
-  );
+  return <IssuedTicket order={order} line={line} code={<FakeCode seed={`${order.code}-${line.key}`} />} />;
 }

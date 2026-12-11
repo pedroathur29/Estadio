@@ -5,3 +5,6 @@
 const query = typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
 
 export const prefersReducedMotion = () => !!query?.matches;
+
+/** An explicit 'smooth' ignores the CSS preference, so scripted scrolling has to ask. */
+export const scrollBehavior = () => (prefersReducedMotion() ? 'auto' : 'smooth');

@@ -1,4 +1,6 @@
+import { useFlash } from '../lib/flash';
 import { money } from '../lib/format';
+import { onRadioKeys } from '../lib/radio';
 import { useStore } from '../store';
 
 /** Switch between choosing seats inside the stadium and on the flat map. */
@@ -32,37 +34,23 @@ export function Quantity({ plan }) {
   );
 }
 
-/** The chosen seats; with `onView`, each one offers the view from it. */
-export function PickedSeats({ plan, onView }) {
-  const { qty, seats, toggleSeat } = plan;
+/** Full or half price for one ticket. */
+export function TypeToggle({ label, value, onChange }) {
   return (
-    <ul className="picked">
-      {Array.from({ length: qty }, (_, i) => {
-        const s = seats[i];
-        return (
-          <li key={i} className={s ? 'is-filled' : ''}>
-            <span className="pk-n">{i + 1}</span>
-            {s ? (
-              <>
-                <span>{s.label}</span>
-                <span className="pk-actions">
-                  {onView && (
-                    <button className="link" onClick={() => onView(s.key)} aria-label={`Ver o campo da ${s.label}`}>
-                      Ver daqui
-                    </button>
-                  )}
-                  <button className="pk-x" onClick={() => toggleSeat(s)} aria-label={`Remover ${s.label}`}>
-                    ×
-                  </button>
-                </span>
-              </>
-            ) : (
-              <span className="muted">Escolha um lugar</span>
-            )}
-          </li>
-        );
-      })}
-    </ul>
+    <div className="seg" role="radiogroup" aria-label={`Tipo do ingresso ${label}`} onKeyDown={onRadioKeys}>
+      {['inteira', 'meia'].map((t) => (
+        <button
+          key={t}
+          role="radio"
+          aria-checked={value === t}
+          tabIndex={value === t ? 0 : -1}
+          className={value === t ? 'is-active' : ''}
+          onClick={() => onChange(t)}
+        >
+          {t === 'inteira' ? 'Inteira' : 'Meia'}
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -76,11 +64,33 @@ export function ContinueButton({ plan }) {
   );
 }
 
-export function Subtotal({ plan }) {
+/** Tickets, member discount, service fee and the total to pay: the same block in every step. */
+export function OrderTotals({ totals, member, ticketsLabel = 'Valor dos ingressos', big = false, children }) {
+  const { subtotal, discount, fee, total } = totals;
+  const sum = useFlash('total', 'enter', total);
   return (
-    <div className="oa-total">
-      <span>Subtotal</span>
-      <strong>{money(plan.total)}</strong>
-    </div>
+    <>
+      <div className="oa-rows">
+        <div>
+          <span>{ticketsLabel}</span>
+          <span>{money(subtotal)}</span>
+        </div>
+        {discount > 0 && (
+          <div className="is-discount">
+            <span>Sócio {member.name} ({member.off * 100}% em um ingresso)</span>
+            <span>−{money(discount)}</span>
+          </div>
+        )}
+        <div>
+          <span>Taxa de serviço{member?.noFee ? '' : ' (10%)'}</span>
+          <span>{member?.noFee ? 'Isenta' : money(fee)}</span>
+        </div>
+      </div>
+      {children}
+      <div className={`oa-total ${big ? 'big' : ''}`}>
+        <span>Total</span>
+        <strong ref={sum}>{money(total)}</strong>
+      </div>
+    </>
   );
 }

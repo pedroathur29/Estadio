@@ -1,0 +1,274 @@
+/* ── Home: the match poster ───────────────────────────── */
+.cartaz { display: flex; flex-direction: column; min-height: clamp(640px, 100svh, 940px); background: var(--night); overflow: hidden; isolation: isolate; }
+
+/* the stadium's own space: it only meets the type at the soft lower edge */
+.cartaz-stage { position: relative; flex: 1 1 0; min-height: 280px; margin: 44px 0 -36px; z-index: -1; pointer-events: none; }
+/* the canvas has no hard edge against the night around it */
+.cartaz-stage > .hero-3d { -webkit-mask-image: linear-gradient(180deg, transparent, #000 16%, #000 66%, transparent 98%); mask-image: linear-gradient(180deg, transparent, #000 16%, #000 66%, transparent 98%); }
+.cartaz-stage > .hero-3d { position: absolute; inset: 0; }
+.cartaz-stage > .minimap { position: absolute; inset: 40px 0 20px; width: 100%; height: calc(100% - 60px); opacity: 0.55; }
+.hero-3d { width: 100%; height: 100%; opacity: 0; transition: opacity 0.8s var(--ease); }
+.hero-3d.is-drawn { opacity: 1; }
+
+.cartaz-body { padding-bottom: 28px; }
+.cartaz-teams { display: flex; align-items: center; justify-content: space-between; gap: 0 24px; padding-bottom: 18px; margin-bottom: 20px; position: relative; font-family: var(--font-display); font-weight: 900; text-transform: uppercase; font-size: clamp(42px, 7.2vw, 100px); line-height: 0.95; }
+.cartaz-teams::after { content: ''; position: absolute; inset: auto 0 0; height: 4px; background: var(--yellow); transform-origin: left; }
+.cartaz-club { display: block; overflow: hidden; padding-block: 0.04em; }
+.cartaz-rise { display: flex; align-items: center; gap: 0.2em; white-space: nowrap; }
+.cartaz-rise .crest { flex: none; width: 0.72em; height: 0.78em; }
+.cartaz-x { font-family: var(--font); font-size: 17px; font-weight: 600; text-transform: none; color: var(--muted); }
+
+/* the stub: information, countdown and the part that tears off to buy */
+.canhoto { display: grid; grid-template-columns: minmax(0, 1.25fr) auto auto; align-items: stretch; filter: drop-shadow(0 18px 30px rgba(0, 0, 0, 0.45)); }
+.canhoto > * {
+  --cut-a: 0%; --cut-b: 100%;
+  background:
+    radial-gradient(circle at var(--cut-a) 0, transparent 10px, var(--surface) 11px) 0 0 / 51% 51% no-repeat,
+    radial-gradient(circle at var(--cut-a) 100%, transparent 10px, var(--surface) 11px) 0 100% / 51% 51% no-repeat,
+    radial-gradient(circle at var(--cut-b) 0, transparent 10px, var(--surface) 11px) 100% 0 / 51% 51% no-repeat,
+    radial-gradient(circle at var(--cut-b) 100%, transparent 10px, var(--surface) 11px) 100% 100% / 51% 51% no-repeat;
+}
+.canhoto-info { display: flex; flex-wrap: wrap; align-content: center; gap: 8px 32px; padding: 16px 28px 16px 24px; border-radius: var(--radius) 0 0 var(--radius); }
+.canhoto dt { font-size: 13px; color: var(--muted); }
+.canhoto dd { font-family: var(--font-display); font-size: 27px; font-weight: 800; line-height: 1.1; text-transform: uppercase; }
+.count { display: flex; align-items: center; justify-content: center; gap: 14px; padding: 14px 24px; border-left: 2px dashed var(--line-2); }
+.count.is-live { font-weight: 700; }
+.count-label { font-size: 13px; color: var(--muted); }
+.count-part { display: grid; justify-items: center; min-width: 40px; }
+.count-part b { display: block; overflow: hidden; font-family: var(--font-display); font-size: 40px; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
+.count-part i { display: block; font-style: normal; animation: roll 0.45s var(--ease) both; }
+@keyframes roll { from { transform: translateY(100%); } }
+.count-part small { font-size: 12px; color: var(--muted); }
+.canhoto-stub { display: flex; align-items: center; gap: 18px; padding: 14px 22px 14px 26px; border-left: 2px dashed var(--line-2); border-radius: 0 var(--radius) var(--radius) 0; transition: translate 0.25s var(--ease); }
+.canhoto-price { display: grid; font-size: 13px; color: var(--muted); line-height: 1.25; }
+.canhoto-price b { font-family: var(--font-display); font-size: 32px; font-weight: 800; color: var(--text); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.canhoto-actions { display: grid; justify-items: center; gap: 8px; }
+.canhoto-actions .link { font-size: 13.5px; }
+/* the outer corners of the whole ticket stay square */
+@media (min-width: 1061px) {
+  .canhoto > .canhoto-info { --cut-a: -24px; }
+  .canhoto > .canhoto-stub { --cut-b: calc(100% + 24px); }
+}
+/* reaching for the button starts to tear the stub off */
+@media (hover: hover) {
+  .canhoto:has(.canhoto-actions .btn:hover) .canhoto-stub { translate: 7px 0; }
+}
+
+/* ── Entrance: once, and the page is already usable underneath ── */
+.cartaz.is-intro .cartaz-rise { animation: rise 0.6s var(--ease) 0.05s both; }
+.cartaz.is-intro .cartaz-club:last-child .cartaz-rise { animation-delay: 0.14s; }
+.cartaz.is-intro .cartaz-teams::after { animation: rule 0.55s var(--ease) 0.2s both; }
+.cartaz.is-intro .canhoto { animation: slot 0.55s var(--ease) 0.15s both; }
+@keyframes rise { from { transform: translateY(105%); } }
+@keyframes rule { from { transform: scaleX(0); } }
+@keyframes slot { from { transform: translateY(22px); opacity: 0; } }
+
+/* ── Header: comes back once the poster is gone ───────── */
+.site-header.is-stuck { position: fixed; inset: 0 0 auto 0; background: var(--night); box-shadow: 0 8px 20px rgba(0, 0, 0, 0.25); animation: drop 0.28s var(--ease) both; }
+@keyframes drop { from { transform: translateY(-100%); } }
+.header-buy { min-height: 40px; padding-block: 6px; margin-left: 12px; }
+#jogos, #mapa { scroll-margin-top: 64px; }
+
+@media (max-width: 1060px) {
+  .canhoto { grid-template-columns: minmax(0, 1fr) auto; }
+  .canhoto-info { border-radius: var(--radius) 0 0 0; }
+  .count { border-radius: 0 var(--radius) 0 0; }
+  .canhoto-stub { grid-column: 1 / -1; justify-content: space-between; border-left: 0; border-top: 2px dashed var(--line-2); border-radius: 0 0 var(--radius) var(--radius); }
+  .canhoto-actions { display: flex; align-items: center; gap: 18px; }
+  .canhoto > .canhoto-stub { background: var(--surface); }
+  .canhoto > .canhoto-info, .canhoto > .count { background: var(--surface); }
+}
+
+@media (max-width: 860px) {
+  .cartaz { min-height: 100svh; }
+  .cartaz-stage { flex: 1 0 38svh; min-height: 240px; margin: 56px 0 -24px; }
+  .cartaz-teams { flex-direction: column; align-items: flex-start; gap: 0; font-size: clamp(40px, 12vw, 76px); padding-bottom: 14px; margin-bottom: 16px; }
+  .cartaz-x { font-size: 15px; line-height: 1.5; }
+  .header-buy { margin-left: auto; }
+  .header-buy + .menu-toggle { margin-left: 0; }
+}
+
+@media (max-width: 640px) {
+  .canhoto { grid-template-columns: minmax(0, 1fr); filter: none; }
+  .canhoto > * { border-radius: 0; }
+  .canhoto > .canhoto-info { border-radius: var(--radius) var(--radius) 0 0; gap: 4px 24px; padding: 14px 16px; }
+  .canhoto dd { font-size: 21px; }
+  .count { border-left: 0; border-top: 2px dashed var(--line-2); justify-content: flex-start; padding: 10px 16px; }
+  .count-part { display: flex; align-items: baseline; gap: 4px; min-width: 0; }
+  .count-part b { font-size: 28px; }
+  .canhoto > .canhoto-stub { flex-direction: column; align-items: stretch; gap: 10px; padding: 14px 16px; border-radius: 0 0 var(--radius) var(--radius); }
+  .canhoto-price { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
+  .canhoto-actions { flex-direction: column; align-items: stretch; gap: 10px; }
+  .canhoto-actions .link { text-align: center; }
+  /* the button comes before the details on a phone: it must be on the first screen */
+  .canhoto-stub { order: -1; border-top: 0; border-bottom: 2px dashed var(--line-2); }
+  .canhoto > .canhoto-stub { border-radius: var(--radius) var(--radius) 0 0; }
+  .canhoto > .canhoto-info { border-radius: 0; }
+  .count { border-radius: 0 0 var(--radius) var(--radius); }
+}
+
+@media (max-width: 380px) {
+  .site-header.is-stuck .logo span { display: none; }
+}
+
+/* ── Season calendar ──────────────────────────────────── */
+#jogos .filters { grid-template-columns: 1fr minmax(0, 220px) minmax(0, 150px); }
+#jogos .filter-tabs button { border-width: 1px; font-size: 13.5px; }
+.calendar { display: grid; gap: 24px; }
+.month-name { display: flex; align-items: center; gap: 14px; margin-bottom: 8px; font-family: var(--font-display); font-size: 22px; font-weight: 800; text-transform: uppercase; }
+.month-name::after { content: ''; flex: 1; height: 2px; background: var(--ink); }
+.fixtures { display: grid; gap: 6px; }
+.fixture {
+  position: relative; isolation: isolate; overflow: hidden; display: grid;
+  grid-template-columns: 76px 46px minmax(0, 1fr) 150px auto; align-items: center; gap: 0 18px;
+  min-height: 84px; padding-left: 8px; background: var(--surface); border-radius: var(--radius); color: var(--text);
+}
+/* the opponent's colour: a stripe at rest, and across the line when reached for */
+.fixture::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 8px; background: var(--team); }
+.fixture::after { content: ''; position: absolute; inset: 0 auto 0 8px; width: 55%; z-index: -1; background: linear-gradient(90deg, var(--team), transparent); opacity: 0.2; transform: scaleX(0); transform-origin: left; transition: transform 0.35s var(--ease); }
+.fixture.is-featured { background: var(--night); }
+.fx-date { display: grid; justify-items: center; font-size: 12.5px; line-height: 1.15; color: var(--muted); }
+.fx-date strong { font-family: var(--font-display); font-size: 42px; font-weight: 900; line-height: 0.95; color: var(--text); }
+.fixture > .crest { transition: transform 0.35s var(--ease); }
+.fx-body { min-width: 0; padding: 10px 10px 10px 0; }
+.fx-teams { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; font-family: var(--font-display); text-transform: uppercase; line-height: 1; }
+.fx-home { font-size: 18px; font-weight: 700; color: var(--muted); }
+.fx-away { font-size: 32px; font-weight: 900; }
+.fx-meta { font-size: 13px; color: var(--muted); margin-top: 3px; }
+.fx-meta b { color: var(--text); margin-right: 8px; }
+.fx-fill { display: grid; gap: 4px; }
+.fx-fill .status { font-size: 12.5px; }
+.fx-bar { height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.fx-bar i { display: block; height: 100%; background: var(--ok); }
+.fx-bar.is-mid i { background: var(--warn); }
+.fx-bar.is-low i { background: var(--danger); }
+.fx-fill small { font-size: 11.5px; color: var(--muted); }
+.fx-stub { align-self: stretch; display: flex; align-items: center; gap: 18px; padding: 10px 18px 10px 20px; border-left: 2px dashed var(--line-2); transition: transform 0.3s var(--ease); }
+.fx-price { display: grid; min-width: 104px; text-align: right; font-size: 11.5px; line-height: 1.2; color: var(--muted); }
+.fx-price b { font-family: var(--font-display); font-size: 25px; font-weight: 800; color: var(--text); }
+.fx-actions { display: grid; justify-items: center; gap: 2px; }
+.fx-actions .btn { min-width: 116px; min-height: 40px; }
+.fx-actions .link { font-size: 12.5px; white-space: nowrap; }
+.fixture.is-featured .fx-actions .btn, .fixture:focus-within .fx-actions .btn { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+@media (hover: hover) {
+  .fixture:hover::after { transform: scaleX(1); }
+  .fixture:hover > .crest { transform: scale(1.1); }
+  .fixture:hover .fx-stub { transform: translateX(5px); }
+  .fixture:hover .fx-actions .btn { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+}
+
+@media (max-width: 960px) {
+  .fixture { grid-template-columns: 60px minmax(0, 1fr) auto; gap: 0 12px; }
+  .fixture > .crest { display: none; }
+  .fx-fill { padding-right: 14px; width: 118px; }
+  .fx-stub { grid-column: 1 / -1; justify-content: space-between; border-left: 0; border-top: 2px dashed var(--line-2); padding: 10px 14px; }
+  .fx-price { text-align: left; }
+  .fx-actions { display: flex; flex-direction: row-reverse; align-items: center; gap: 14px; }
+  .fixture:hover .fx-stub { transform: none; }
+}
+@media (max-width: 640px) {
+  #jogos .filters { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  #jogos .filter-tabs { grid-column: 1 / -1; }
+}
+@media (max-width: 560px) {
+  .fixture { grid-template-columns: 54px minmax(0, 1fr); }
+  .fx-date strong { font-size: 34px; }
+  .fx-away { font-size: 27px; }
+  .fx-home { flex-basis: 100%; font-size: 15px; }
+  .fx-fill { grid-column: 2; width: auto; grid-template-columns: auto minmax(40px, 1fr); align-items: center; gap: 8px; padding: 0 14px 10px 0; }
+  .fx-fill small { display: none; }
+}
+
+/* ── From the poster to the seat ──────────────────────── */
+.journey { position: relative; background: var(--night); }
+.journey-layer { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+.journey-pin { position: sticky; top: 0; height: 100svh; }
+.journey-layer * { pointer-events: none !important; }
+.journey > .cartaz, .journey > .lugar { position: relative; z-index: 1; }
+/* the one stadium shows through the poster; the type keeps its own night under it */
+.journey.is-live > .cartaz { background: none; }
+.journey.is-live .cartaz-stage::after { content: none; }
+.journey.is-live .cartaz-body { position: relative; isolation: isolate; padding-top: 36px; margin-top: -36px; }
+.journey.is-live .cartaz-body::before { content: ''; position: absolute; inset: 0 calc(50% - 50vw); z-index: -1; background: linear-gradient(180deg, rgba(10, 16, 34, 0), var(--night) 90px); }
+
+.lugar-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 8px 24px; padding-top: 72px; }
+.lugar-head h2 { font-family: var(--font-display); font-weight: 800; font-size: clamp(34px, 4.6vw, 54px); line-height: 0.98; text-transform: uppercase; }
+.lugar-steps { list-style: none; padding: 0; margin-block: 0; }
+.lugar-card { overflow: hidden; background: var(--surface); border-radius: var(--radius); }
+.lugar-card img { width: 100%; height: auto; aspect-ratio: 3 / 2; object-fit: cover; }
+.lugar-text { display: grid; justify-items: start; gap: 8px; padding: 18px 20px 20px; border-top: 4px solid var(--yellow); }
+.lugar-n { font-family: var(--font-display); font-weight: 900; font-size: 18px; color: var(--yellow); }
+.lugar-text h3 { font-family: var(--font-display); font-weight: 900; font-size: 34px; text-transform: uppercase; line-height: 1; }
+.lugar-text p { color: var(--muted); max-width: 40ch; }
+.lugar-text .btn { margin-top: 6px; }
+
+/* without the camera: three pictures side by side */
+.journey:not(.is-live) .lugar-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; padding-block: 28px 72px; }
+/* with it: one screen per step, the words out of the stadium's way */
+.journey.is-live .lugar-step { min-height: 100svh; display: flex; align-items: center; }
+.journey.is-live .lugar-card { width: min(340px, 100%); box-shadow: 0 18px 30px rgba(0, 0, 0, 0.45); }
+
+@media (max-width: 860px) {
+  .journey:not(.is-live) .lugar-steps { grid-template-columns: minmax(0, 1fr); }
+  .journey.is-live .lugar-step { align-items: flex-end; padding-bottom: 20px; }
+  .journey.is-live .lugar-card { width: 100%; }
+  .lugar-text h3 { font-size: 28px; }
+  .lugar-head { padding-top: 56px; }
+}
+
+/* ── Where night meets paper: a torn ticket edge ──────── */
+#mapa, #dia { position: relative; }
+#mapa::before, #dia::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 9px; background: radial-gradient(circle at 12px 0, var(--torn) 7px, transparent 7.5px) 0 0 / 24px 9px repeat-x; }
+#mapa { --torn: #0a1022; }
+#dia { --torn: #f2f0e9; background: var(--night); color: var(--text); border-bottom: 2px dashed var(--line-2); }
+
+/* ── Membership: one sheet, three ways in ─────────────── */
+.socio { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 24px; background: var(--surface); border-radius: var(--radius); }
+.socio > li { display: grid; grid-template-rows: auto auto 1fr auto; gap: 18px; padding: 24px 26px; border-top: 6px solid var(--line-2); }
+.socio > li + li { border-left: 2px dashed var(--line-2); }
+.socio > li:last-child { border-top-color: var(--ink); }
+.socio h3 { font-family: var(--font-display); font-size: 26px; font-weight: 800; text-transform: uppercase; line-height: 1.05; }
+.socio-name p, .socio-off { color: var(--muted); }
+.socio-off b { display: block; font-family: var(--font-display); font-size: clamp(64px, 7vw, 92px); font-weight: 900; line-height: 0.9; color: var(--ink); }
+.socio-list { list-style: none; padding: 0; font-size: 14.5px; }
+.socio-list li { padding: 8px 0; border-top: 1px solid var(--line); }
+.socio-mine { font-weight: 700; font-size: 13.5px; }
+.socio > li.is-on { background: #fff6d6; }
+
+/* ── Match day: three stops along one line ────────────── */
+.linha { position: relative; list-style: none; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; }
+.linha::before { content: ''; position: absolute; top: 58px; left: 7px; right: 0; height: 2px; background: var(--yellow); transform-origin: left; }
+.linha li { position: relative; display: grid; justify-items: start; align-content: start; gap: 6px; }
+.linha time { font-family: var(--font-display); font-size: 44px; font-weight: 900; line-height: 1; margin-bottom: 26px; }
+.linha li::before { content: ''; position: absolute; top: 51px; left: 0; width: 16px; height: 16px; border-radius: 50%; background: var(--night); border: 3px solid var(--yellow); }
+.linha h3 { font-family: var(--font-display); font-size: 26px; font-weight: 800; text-transform: uppercase; line-height: 1.05; }
+.linha p { color: var(--muted); max-width: 34ch; }
+.linha .link { margin-top: 4px; min-height: 32px; }
+
+@media (max-width: 760px) {
+  .socio { grid-template-columns: minmax(0, 1fr); }
+  .socio > li + li { border-left: 0; }
+  .socio-off b { display: inline; font-size: 56px; margin-right: 8px; }
+  .linha { grid-template-columns: minmax(0, 1fr); gap: 30px; }
+  .linha::before { top: 6px; bottom: 0; left: 7px; right: auto; width: 2px; height: auto; transform-origin: top; }
+  .linha li { padding-left: 34px; }
+  .linha li::before { top: 8px; }
+  .linha time { font-size: 34px; margin-bottom: 4px; }
+}
+
+/* ── Entrances, once each ─────────────────────────────── */
+[data-reveal='wait'] .fixture, [data-reveal='wait'] > li { opacity: 0; }
+[data-reveal='wait'].linha::before { opacity: 0; }
+[data-reveal='in'] .fixture, [data-reveal='in'] > li { animation: reveal-up 0.5s var(--ease) both; }
+[data-reveal='in'] .fixture:nth-child(2), [data-reveal='in'] > li:nth-child(2) { animation-delay: 0.1s; }
+[data-reveal='in'] .fixture:nth-child(3), [data-reveal='in'] > li:nth-child(3) { animation-delay: 0.2s; }
+[data-reveal='in'] .fixture:nth-child(n + 4) { animation-delay: 0.3s; }
+[data-reveal='in'].linha::before { animation: reveal-line 0.9s var(--ease) both; }
+@keyframes reveal-up { from { opacity: 0; transform: translateY(18px); } }
+@keyframes reveal-line { from { transform: scale(0, 1); } }
+@keyframes reveal-line-down { from { transform: scale(1, 0); } }
+@media (max-width: 760px) { [data-reveal='in'].linha::before { animation-name: reveal-line-down; } }
+@media (prefers-reduced-motion: no-preference) {
+  #mapa .map-readout dd { animation: readout 0.25s var(--ease); }
+  @keyframes readout { from { opacity: 0; transform: translateY(6px); } }
+}
