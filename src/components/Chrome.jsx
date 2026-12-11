@@ -3,6 +3,7 @@ import { stepTarget, useStore } from '../store';
 import { useAccount } from '../account';
 import { scrollBehavior } from '../lib/motion';
 import { FEATURED } from '../data/matches';
+import { PAGE_BOARDS, Tapes } from './Tapes';
 
 export function Logo({ onClick }) {
   return (
@@ -98,6 +99,9 @@ export function Footer() {
   const go = useStore((s) => s.go);
   return (
     <footer className="site-footer night">
+      <div className="arena foot-tapes">
+        <Tapes items={PAGE_BOARDS} />
+      </div>
       <div className="wrap footer-inner">
         <div className="footer-about">
           <Logo onClick={() => go('home')} />

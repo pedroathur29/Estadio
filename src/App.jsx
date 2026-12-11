@@ -9,6 +9,10 @@ import TicketsPage from './pages/TicketsPage';
 import GuidePage from './pages/GuidePage';
 import PlansPage from './pages/PlansPage';
 import { Footer } from './components/Chrome';
+import { Wipe } from './components/Identity';
+import { useGlide } from './lib/useGlide';
+import { useSpeed } from './lib/useSpeed';
+import './identity.css';
 import SwitchGuard from './components/SwitchGuard';
 import { MATCH_BY_ID, TEAMS } from './data/matches';
 import { webglAvailable } from './lib/webgl';
@@ -25,6 +29,9 @@ const PAGES = {
   guide: GuidePage,
   plans: PlansPage,
 };
+
+// what leans with the speed of the scroll, and what leans towards the pointer
+const FEEL = { lean: '.matches, .member ul, .tapes', tilt: '.member li, .arrival, .plan-card' };
 
 const TITLES = {
   home: 'Ingressos',
@@ -68,6 +75,8 @@ export default function App() {
   useLayoutEffect(() => {
     document.body.classList.toggle('no-scroll', immersive);
   }, [immersive]);
+  useGlide(!immersive);
+  useSpeed(FEEL);
 
   useLayoutEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
@@ -84,10 +93,13 @@ export default function App() {
 
   const Page = PAGES[current];
   return (
-    <div className="app" data-view={current} key={screen}>
-      <Page />
-      {!immersive && <Footer />}
-      <SwitchGuard />
-    </div>
+    <>
+      <div className="app" data-view={current} key={screen}>
+        <Page />
+        {!immersive && <Footer />}
+        <SwitchGuard />
+      </div>
+      <Wipe screen={screen} quiet={immersive} />
+    </>
   );
 }

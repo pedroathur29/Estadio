@@ -1,13 +1,11 @@
 import { useState } from 'react';
 import Journey from '../components/arena/Journey';
-import { Boards, Tapes } from '../components/arena/Scenes';
 import Season from '../components/arena/Season';
 import { Day, Member } from '../components/arena/After';
 import YourPlace from '../components/home/YourPlace';
 import { Header } from '../components/Chrome';
-import { useGlide } from '../lib/useGlide';
+import { Boards, Tapes } from '../components/Tapes';
 import { useRise } from '../lib/useRise';
-import { useSpeed } from '../lib/useSpeed';
 import '../home.css';
 import '../arena.css';
 
@@ -25,15 +23,10 @@ const RISE = [
   '.arrival',
 ].join(', ');
 
-// what leans with the speed of the scroll, and what leans towards the pointer
-const FEEL = { lean: '.matches, .member ul, .tapes', tilt: '.member li, .arrival' };
-
 // from the match poster to the seat; the chosen side of the ground follows the visitor down the page
 export default function Home() {
   const [chosen, setChosen] = useState('leste-inf');
-  useGlide();
   useRise(RISE);
-  useSpeed(FEEL);
   return (
     <>
       <Header transparent />
@@ -48,7 +41,6 @@ export default function Home() {
           <Season />
           <Member chosen={chosen} />
           <Day chosen={chosen} onChoose={setChosen} />
-          <Boards />
         </div>
       </main>
     </>

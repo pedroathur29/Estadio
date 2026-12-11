@@ -2,6 +2,7 @@
 import { useMemo } from 'react';
 import Crest from '../Crest';
 import Kinetic from './Kinetic';
+import { Boards } from '../Tapes';
 import Stage3D from './Stage3D';
 import { Ground } from './art';
 import { PLAN, POSTER, seatShot, sectorShot } from './marks';
@@ -21,24 +22,6 @@ const away = TEAMS[FEATURED.away];
 const Still = ({ flat, camera, highlight, cut, sector }) =>
   flat ? <Ground sector={highlight ?? sector} /> : <Stage3D kind="still" camera={camera} highlight={highlight} cut={cut} />;
 
-const BOARDS = [VENUE.name, 'Rodada 34', 'O clássico', 'Portões 19:30', 'Bola rolando 21:30'];
-/** Two tapes crossing the page, running against each other. */
-export const Tapes = () => (
-  <div className="tapes">
-    <Boards />
-    <Boards />
-  </div>
-);
-
-export const Boards = () => (
-  <div className="boards" aria-hidden="true">
-    <div className="boards-run">
-      {[...BOARDS, ...BOARDS].map((b, i) => (
-        <span key={i}>{b}</span>
-      ))}
-    </div>
-  </div>
-);
 
 const Team = ({ team, size }) => (
   <span className="team">

@@ -13,7 +13,7 @@ export function useSpeed({ lean, tilt }) {
 
     const apply = () => {
       document.querySelectorAll('.boards-run').forEach((el) => el.getAnimations?.()[0]?.updatePlaybackRate(1 + Math.abs(speed) * 9));
-      document.querySelectorAll(lean).forEach((el) => el.style.setProperty('--speed', speed.toFixed(3)));
+      if (lean) document.querySelectorAll(lean).forEach((el) => el.style.setProperty('--speed', speed.toFixed(3)));
     };
     const step = (now) => {
       const dt = Math.min(now - then, 64) || 16;
@@ -41,7 +41,7 @@ export function useSpeed({ lean, tilt }) {
       card = null;
     };
     const move = (e) => {
-      const over = e.target.closest?.(tilt);
+      const over = tilt && e.target.closest?.(tilt);
       if (over !== card) level();
       if (!over) return;
       card = over;

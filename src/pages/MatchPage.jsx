@@ -1,4 +1,6 @@
 import Crest from '../components/Crest';
+import Kinetic from '../components/arena/Kinetic';
+import { Strip } from '../components/Identity';
 import { Header } from '../components/Chrome';
 import { MATCH_BY_ID, TEAMS, VENUE, matchAvailability, sectorStatus } from '../data/matches';
 import { GATES_OPEN_MS, gateFor, recentForm } from '../data/content';
@@ -6,6 +8,7 @@ import { SECTORS } from '../data/sectors';
 import { downloadEvent } from '../lib/calendar';
 import { fmtLong, fmtTime } from '../lib/format';
 import { usePrice } from '../lib/usePrice';
+import { useRise } from '../lib/useRise';
 import { useStore } from '../store';
 
 const TIERS = [
@@ -13,6 +16,8 @@ const TIERS = [
   ['box', 'Camarotes'],
   ['upper', 'Anel superior'],
 ];
+
+const RISE = '.price-table tbody tr, .price-table caption, .side .panel, .match-grid .section-head';
 
 const RESULT = { V: 'Vitória', E: 'Empate', D: 'Derrota' };
 
@@ -38,6 +43,7 @@ export default function MatchPage() {
   const buySector = useStore((s) => s.buySector);
   const go = useStore((s) => s.go);
   const { price, note } = usePrice();
+  useRise(RISE);
   const m = MATCH_BY_ID[id];
   if (!m) return null;
   const home = TEAMS[m.home];
@@ -62,9 +68,9 @@ export default function MatchPage() {
           <div className="wrap">
             <button className="back-link" onClick={() => go('home')}>Todos os jogos</button>
             <h1 className="versus-title">
-              <span><Crest team={home} size={56} />{home.name}</span>
+              <span><Crest team={home} size={56} /><Kinetic text={home.name} now /></span>
               <span className="poster-x">contra</span>
-              <span><Crest team={away} size={56} />{away.name}</span>
+              <span><Crest team={away} size={56} /><Kinetic text={away.name} now /></span>
             </h1>
             <p className="page-sub">
               {m.competition}, {m.round}. {fmtLong(m.date)} às {fmtTime(m.date)}.
@@ -75,6 +81,7 @@ export default function MatchPage() {
             </div>
           </div>
         </section>
+        <Strip />
 
         <div className="wrap match-grid">
           <section aria-labelledby="precos">
@@ -101,7 +108,7 @@ export default function MatchPage() {
                       <tr key={s.id} className={st.soldOut ? 'is-off' : ''}>
                         <th scope="row">
                           {s.name}
-                          <small>Portão {gateFor(s).id}</small>
+                          <small className="gate-tag">Portão <b>{gateFor(s).id}</b></small>
                         </th>
                         <td className="pt-free">
                           {st.soldOut ? 'Esgotado' : `${st.available.toLocaleString('pt-BR')} livres`}

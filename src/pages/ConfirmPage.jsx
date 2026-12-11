@@ -1,5 +1,7 @@
 import { Header, Steps } from '../components/Chrome';
 import PassTicket from '../components/PassTicket';
+import Kinetic from '../components/arena/Kinetic';
+import { Burst } from '../components/Identity';
 import { money } from '../lib/format';
 import { useStore } from '../store';
 
@@ -20,13 +22,16 @@ export default function ConfirmPage() {
         </div>
 
         <section className="confirm">
+          <Burst />
           <div className="check" aria-hidden="true">
             <svg viewBox="0 0 52 52">
               <circle cx="26" cy="26" r="24" />
               <path d="M15 27l7 7 15-16" />
             </svg>
           </div>
-          <h1>{count === 1 ? 'Seu ingresso está garantido' : 'Seus ingressos estão garantidos'}</h1>
+          <h1>
+            <Kinetic text={count === 1 ? 'Seu ingresso está garantido' : 'Seus ingressos estão garantidos'} now />
+          </h1>
           <p className="page-sub">
             Pedido <b>{order.code}</b>, {count} ingresso{count > 1 ? 's' : ''}, total simulado de <b>{money(order.total)}</b>.
             Nada foi cobrado.

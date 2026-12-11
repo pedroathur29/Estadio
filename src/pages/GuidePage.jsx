@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import MiniMap from '../components/MiniMap';
 import { Header } from '../components/Chrome';
+import { PageHead } from '../components/Identity';
 import { ACCESS, ALLOWED, ARRIVE, FAQ, FORBIDDEN, GATES, gateFor } from '../data/content';
 import { VENUE } from '../data/matches';
 import { SECTORS, SECTOR_BY_ID } from '../data/sectors';
 import { scrollBehavior } from '../lib/motion';
+import { useRise } from '../lib/useRise';
 
 const SECTIONS = [
   ['portoes', 'Portões'],
@@ -29,7 +31,7 @@ function GateFinder() {
           </select>
         </label>
         <div className="gate-answer" role="status">
-          <strong>{gate.id}</strong>
+          <strong key={gate.id}>{gate.id}</strong>
           <p>
             Entre pelo {gate.name}.<br />
             {gate.access}.
@@ -43,13 +45,14 @@ function GateFinder() {
 }
 
 export default function GuidePage() {
+  useRise('.guide-block > *, .page-nav');
   const jump = (id) => document.getElementById(id)?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
   return (
     <>
       <Header />
-      <main className="page wrap">
-        <h1>Dia de jogo</h1>
-        <p className="page-sub">Tudo o que vale saber antes de ir à {VENUE.name}. As informações são fictícias.</p>
+      <main>
+        <PageHead eyebrow={VENUE.name} title="Dia de jogo" sub={`Tudo o que vale saber antes de ir à ${VENUE.name}. As informações são fictícias.`} />
+        <div className="page wrap">
         <nav className="page-nav" aria-label="Nesta página">
           {SECTIONS.map(([id, label]) => (
             <button key={id} onClick={() => jump(id)}>{label}</button>
@@ -115,6 +118,7 @@ export default function GuidePage() {
             ))}
           </div>
         </section>
+        </div>
       </main>
     </>
   );

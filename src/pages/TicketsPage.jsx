@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import PassTicket from '../components/PassTicket';
 import { Header } from '../components/Chrome';
+import { PageHead } from '../components/Identity';
 import { MATCH_BY_ID, TEAMS, VENUE } from '../data/matches';
 import { SECTOR_BY_ID } from '../data/sectors';
 import { downloadEvent } from '../lib/calendar';
 import { fmtShort, fmtTime, money } from '../lib/format';
+import { useRise } from '../lib/useRise';
 import { useAccount } from '../account';
 import { useStore } from '../store';
 
@@ -94,12 +96,13 @@ function Order({ order, startOpen }) {
 export default function TicketsPage() {
   const orders = useAccount((s) => s.orders);
   const go = useStore((s) => s.go);
+  useRise('.order, .empty');
   return (
     <>
       <Header />
-      <main className="page wrap">
-        <h1>Meus ingressos</h1>
-        <p className="page-sub">Os pedidos simulados ficam guardados apenas neste navegador.</p>
+      <main>
+        <PageHead eyebrow="Seus pedidos" title="Meus ingressos" sub="Os pedidos simulados ficam guardados apenas neste navegador." />
+        <div className="page wrap">
         {orders.length ? (
           <ul className="orders">
             {orders.map((o, i) => (
@@ -113,6 +116,7 @@ export default function TicketsPage() {
             <button className="btn btn-primary btn-lg" onClick={() => go('home')}>Ver jogos</button>
           </div>
         )}
+        </div>
       </main>
     </>
   );
