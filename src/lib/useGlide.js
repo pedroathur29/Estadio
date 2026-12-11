@@ -1,6 +1,6 @@
 // A mouse wheel moves in steps, which shows as jumps in anything tied to the scroll. While the
-// calling page is mounted, each step becomes a target the page eases towards. Touch screens
-// already scroll with momentum, and reduced motion keeps the plain scroll.
+// calling page is mounted, each step becomes a target the page eases towards. Touch screens and
+// touchpads already scroll with momentum, and reduced motion keeps the plain scroll.
 import { useEffect } from 'react';
 import { prefersReducedMotion } from './motion';
 
@@ -15,6 +15,7 @@ export function useGlide() {
     let seen = 0;
     let frame = 0;
     let then = 0;
+    let touchpad = false;
 
     const stop = () => {
       cancelAnimationFrame(frame);
@@ -31,6 +32,9 @@ export function useGlide() {
       frame = at === target ? 0 : requestAnimationFrame(step);
     };
     const wheel = (e) => {
+      // a wheel moves in whole notches (a hundred or so); a touchpad sends many small steps
+      if (e.deltaMode === 0 && Math.abs(e.deltaY) < 40) touchpad = true;
+      if (touchpad) return stop();
       if (e.defaultPrevented || e.ctrlKey || e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
       if (e.target.closest?.('select, textarea, [data-own-scroll]')) return;
       e.preventDefault();

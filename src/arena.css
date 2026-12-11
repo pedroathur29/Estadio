@@ -441,3 +441,10 @@
 .arena .a-stage[data-ticket] .gate::after { content: ''; position: absolute; inset: -20% auto -20% 0; width: 45%; background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.8), transparent); transform: translateX(-160%) skewX(-12deg); animation: shine 1.1s ease 0.7s forwards; pointer-events: none; }
 @keyframes shine { to { transform: translateX(340%) skewX(-12deg); } }
 
+/* a line that runs down, to say the poster goes on */
+.arena .cue { position: absolute; right: 4cqi; bottom: 150px; z-index: 2; display: flex; align-items: center; gap: 12px; color: var(--h-muted); font-stretch: 125%; font-weight: 700; text-transform: uppercase; font-size: 11px; letter-spacing: 0.06em; opacity: calc(1 - var(--out, 0) * 4); pointer-events: none; }
+.arena .cue i { position: relative; width: 2px; height: 44px; overflow: hidden; background: rgba(170, 180, 207, 0.3); }
+.arena .cue i::after { content: ''; position: absolute; inset: 0; background: var(--yellow); animation: cue-run 1.8s var(--out-expo) infinite; }
+@keyframes cue-run { from { transform: translateY(-100%); } to { transform: translateY(100%); } }
+@media (max-width: 800px) { .arena .cue { bottom: 205px; right: 16px; } .arena .cue .long { display: none; } }
+

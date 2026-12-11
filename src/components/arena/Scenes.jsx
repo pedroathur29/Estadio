@@ -64,16 +64,25 @@ export function Poster({ live, flat }) {
             {FEATURED.competition}, {FEATURED.round}
           </span>
         </p>
-        <h1 className="line" aria-label={`${home.name} contra ${away.name}`}>
-          <span data-slot="home">
+        <h1 className="line">
+          <span className="sr-only">{`${home.name} contra ${away.name}`}</span>
+          <span data-slot="home" aria-hidden="true">
             <Team team={home} size={52} />
           </span>
-          <i>×</i>
-          <span data-slot="away">
+          <i aria-hidden="true">×</i>
+          <span data-slot="away" aria-hidden="true">
             <Team team={away} size={52} />
           </span>
         </h1>
       </div>
+      {live && (
+        <p className="cue" aria-hidden="true">
+          <span>
+            Role<span className="long"> para escolher seu lugar</span>
+          </span>
+          <i />
+        </p>
+      )}
       <div className="buybar">
         <p className="a-label">{VENUE.name}</p>
         <p className="from">
