@@ -27,11 +27,11 @@ export const FAQ = [
   ['Posso cancelar um pedido?', 'Sim, em Meus ingressos, até o horário do jogo. Como nada é cobrado, não existe reembolso.'],
   ['O desconto de sócio vale para todos os ingressos?', 'Vale para um ingresso de cada pedido, o de maior valor entre as inteiras. Ele não se soma à meia-entrada.'],
   ['Crianças pagam ingresso?', 'Na Arena Horizonte fictícia, crianças com menos de 5 anos entram no colo de um responsável, sem assento próprio.'],
-  ['O jogo acontece com chuva?', 'Sim. Todos os lugares são cobertos. Guarda-chuvas grandes ficam retidos no portão.'],
+  ['O jogo acontece com chuva?', 'Sim. Todos os lugares são cobertos. Guarda-chuvas grandes ou com ponta metálica ficam retidos no portão.'],
 ];
 
 export const ALLOWED = ['Documento com foto', 'Ingresso impresso ou na tela do celular', 'Bandeiras de mão sem mastro', 'Capa de chuva', 'Garrafa plástica sem tampa, de até 500 ml'];
-export const FORBIDDEN = ['Garrafas de vidro e latas', 'Fogos de artifício e sinalizadores', 'Guarda-chuva com ponta metálica', 'Câmeras com lente destacável', 'Mochilas grandes'];
+export const FORBIDDEN = ['Garrafas de vidro e latas', 'Fogos de artifício e sinalizadores', 'Guarda-chuvas grandes ou com ponta metálica', 'Câmeras com lente destacável', 'Mochilas grandes'];
 
 export const ARRIVE = [
   ['Trem', 'Estação Arena, a 300 m do Portão D. Em dia de jogo há viagens extras até uma hora depois do apito final.'],

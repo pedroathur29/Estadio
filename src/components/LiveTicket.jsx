@@ -200,7 +200,7 @@ export function IssuedTicket({ order, line, code }) {
           <p className="lt-value">
             <small>
               {line.type === 'meia' ? 'Meia' : 'Inteira'}
-              {order.fee > 0 ? ', sem taxa' : ''}
+              {order.fee === 0 ? ', sem taxa' : ''}
             </small>
             {money(line.value)}
           </p>

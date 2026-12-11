@@ -18,7 +18,7 @@ import { useStore } from '../store';
 // three.js is downloaded only when a 3D view is needed; a new lazy() allows retrying a failed download
 const loadExplorer = () => lazy(() => import('../three/StadiumCanvas').then((m) => ({ default: m.ExplorerCanvas })));
 
-const TIER_LABEL = { lower: 'Anel inferior', box: 'Nível camarote', upper: 'Anel superior' };
+const TIER_LABEL = { lower: 'Anel inferior', box: 'Camarotes', upper: 'Anel superior' };
 
 function availabilityLabel(st) {
   if (st.soldOut) return 'Esgotado';

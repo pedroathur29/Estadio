@@ -54,7 +54,7 @@ export default function MatchPage() {
   const addToCalendar = () =>
     downloadEvent({
       uid: `jogo-${m.id}`,
-      title: `${home.name} x ${away.name}`,
+      title: `${home.name} × ${away.name}`,
       start: m.date,
       location: VENUE.name,
       description: 'Jogo fictício do projeto demonstrativo Arena Pass.',

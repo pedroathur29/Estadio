@@ -26,7 +26,7 @@ export const useAccount = create(
       merge: (saved, current) => ({
         ...current,
         // drop anything that no longer matches the catalogue
-        orders: (saved?.orders ?? []).filter((o) => MATCH_BY_ID[o?.matchId] && SECTOR_BY_ID[o?.sectorId] && Array.isArray(o.lines) && o.matchDate),
+        orders: (saved?.orders ?? []).filter((o) => MATCH_BY_ID[o?.matchId] && SECTOR_BY_ID[o?.sectorId] && Array.isArray(o.lines) && o.lines.every((l) => l && l.key) && !Number.isNaN(new Date(o.matchDate).getTime())),
         plan: PLAN_BY_ID[saved?.plan] ? saved.plan : null,
       }),
     },

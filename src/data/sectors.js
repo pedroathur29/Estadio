@@ -29,7 +29,7 @@ export const SECTORS = [
   {
     id: 'sul-inf', name: 'Sul Inferior', code: 'SI', tier: 'lower', side: 'Sul', kind: 'standard',
     base: 95, range: rng(2),
-    blurb: 'Atrás do gol sul. Setor da torcida organizada: em pé, com bandeiras e muita energia.',
+    blurb: 'Atrás do gol sul. Setor da torcida organizada: com bandeiras, cantoria e muita energia.',
   },
   {
     id: 'canto-se', name: 'Setor Visitante', code: 'VIS', tier: 'lower', side: 'Sudeste', kind: 'visitor',

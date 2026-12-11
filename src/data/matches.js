@@ -87,7 +87,7 @@ export function matchAvailability(matchId) {
   const ratio = all.reduce((n, s) => n + s.available, 0) / all.reduce((n, s) => n + s.capacity, 0);
   if (ratio < 0.15) return { ratio, tone: 'low', label: 'Últimos lugares' };
   if (ratio < 0.4) return { ratio, tone: 'mid', label: 'Procura alta' };
-  return { ratio, tone: 'ok', label: 'Bastante lugar' };
+  return { ratio, tone: 'ok', label: 'Muitos lugares' };
 }
 
 export function totalCapacity() {
