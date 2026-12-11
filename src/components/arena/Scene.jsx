@@ -1,5 +1,5 @@
 // Everything that needs three.js. Loaded on demand, so the page shows its words before the 3D arrives.
-import { Suspense, useEffect, useLayoutEffect, useRef } from 'react';
+import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Canvas, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import Stadium from '../../three/Stadium';
@@ -62,18 +62,47 @@ function Camera({ position, target, up = [0, 1, 0], fov = 38, near = 5, fit }) {
   return null;
 }
 
+/**
+ * Compiles the shaders without holding the page: the browser links them in parallel and this waits
+ * for the result, so the first frame does not freeze the main thread. Drawing starts when they are ready.
+ */
+function Precompile({ onReady }) {
+  const { gl, scene, camera } = useThree();
+  useEffect(() => {
+    let live = true;
+    const ready = () => live && onReady();
+    // the stadium mounts a moment after the canvas; give it a frame, and never wait for long
+    const timer = setTimeout(ready, 4000);
+    const frame = requestAnimationFrame(() => {
+      if (!gl.compileAsync) return ready();
+      gl.compileAsync(scene, camera).then(ready, ready);
+    });
+    return () => {
+      live = false;
+      clearTimeout(timer);
+      cancelAnimationFrame(frame);
+    };
+  }, [gl, scene, camera, onReady]);
+  return null;
+}
+
 function Shell({ onDrawn, onFail, children }) {
+  const [ready, setReady] = useState(false);
+  const markReady = useCallback(() => setReady(true), []);
   return (
     <Canvas
-      frameloop="demand"
+      frameloop={ready ? 'demand' : 'never'}
       dpr={[1, lowEndDevice() ? 1 : 1.5]}
       gl={{ antialias: true, alpha: true }}
       onCreated={({ gl }) => {
+        // reading shader logs forces a synchronous compile; only worth it while developing
+        gl.debug.checkShaderErrors = import.meta.env.DEV;
         gl.domElement.addEventListener('webglcontextlost', () => onFail?.(), { once: true });
         onDrawn?.();
       }}
     >
       {children}
+      <Precompile onReady={markReady} />
     </Canvas>
   );
 }

@@ -1,13 +1,5 @@
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { Suspense, lazy, useEffect, useLayoutEffect, useRef } from 'react';
 import Home from './pages/Home';
-import MatchPage from './pages/MatchPage';
-import StadiumPage from './pages/StadiumPage';
-import SeatsPage from './pages/SeatsPage';
-import SummaryPage from './pages/SummaryPage';
-import ConfirmPage from './pages/ConfirmPage';
-import TicketsPage from './pages/TicketsPage';
-import GuidePage from './pages/GuidePage';
-import PlansPage from './pages/PlansPage';
 import { Footer } from './components/Chrome';
 import { Wipe } from './components/Identity';
 import { useGlide } from './lib/useGlide';
@@ -18,17 +10,36 @@ import { MATCH_BY_ID, TEAMS } from './data/matches';
 import { webglAvailable } from './lib/webgl';
 import { useStore } from './store';
 
-const PAGES = {
-  home: Home,
-  match: MatchPage,
-  stadium: StadiumPage,
-  seats: SeatsPage,
-  summary: SummaryPage,
-  confirm: ConfirmPage,
-  tickets: TicketsPage,
-  guide: GuidePage,
-  plans: PlansPage,
+// the home is what almost every visit starts with; the other screens are downloaded when they are
+// needed (and fetched in the background once the home has settled, so moving on is still instant)
+const screens = {
+  match: () => import('./pages/MatchPage'),
+  stadium: () => import('./pages/StadiumPage'),
+  seats: () => import('./pages/SeatsPage'),
+  summary: () => import('./pages/SummaryPage'),
+  confirm: () => import('./pages/ConfirmPage'),
+  tickets: () => import('./pages/TicketsPage'),
+  guide: () => import('./pages/GuidePage'),
+  plans: () => import('./pages/PlansPage'),
 };
+const PAGES = { home: Home, ...Object.fromEntries(Object.entries(screens).map(([name, load]) => [name, lazy(load)])) };
+
+/** Fetches the other screens when the browser has nothing else to do, a few seconds after the load. */
+function useWarmScreens() {
+  useEffect(() => {
+    let timer;
+    const warm = () => Object.values(screens).forEach((load) => load().catch(() => {}));
+    const start = () => {
+      timer = setTimeout(() => (window.requestIdleCallback ? window.requestIdleCallback(warm) : warm()), 3000);
+    };
+    if (document.readyState === 'complete') start();
+    else window.addEventListener('load', start, { once: true });
+    return () => {
+      window.removeEventListener('load', start);
+      clearTimeout(timer);
+    };
+  }, []);
+}
 
 // what leans with the speed of the scroll, and what leans towards the pointer
 const FEEL = { lean: '.matches, .member ul, .tapes', tilt: '.member li, .arrival, .plan-card' };
@@ -76,6 +87,7 @@ export default function App() {
     document.body.classList.toggle('no-scroll', immersive);
   }, [immersive]);
   useGlide(!immersive);
+  useWarmScreens();
   useSpeed(FEEL);
 
   useLayoutEffect(() => {
@@ -86,16 +98,27 @@ export default function App() {
     // after a screen change (not on first load), move keyboard and screen readers to its heading
     if (shown.current === screen) return;
     shown.current = screen;
-    const heading = document.querySelector('.app h1');
-    heading?.setAttribute('tabindex', '-1');
-    heading?.focus({ preventScroll: true });
+    // a screen that is still being downloaded has no heading yet: look again for a moment
+    let tries = 0;
+    let frame = 0;
+    const focusHeading = () => {
+      const heading = document.querySelector('.app h1');
+      if (heading) {
+        heading.setAttribute('tabindex', '-1');
+        heading.focus({ preventScroll: true });
+      } else if (tries++ < 120) frame = requestAnimationFrame(focusHeading);
+    };
+    focusHeading();
+    return () => cancelAnimationFrame(frame);
   }, [screen, current, pageId]);
 
   const Page = PAGES[current];
   return (
     <>
       <div className="app" data-view={current} key={screen}>
-        <Page />
+        <Suspense fallback={<main aria-busy="true" />}>
+          <Page />
+        </Suspense>
         {!immersive && <Footer />}
         <SwitchGuard />
       </div>
