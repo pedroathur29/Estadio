@@ -271,15 +271,16 @@ function CameraRig() {
     g.active = true;
   };
 
-  const flyTo = (position, target, fov) => {
+  const flyTo = (position, target, fov, seconds = 0.9) => {
     const g = goal.current;
     g.pos.set(...position);
     g.target.set(...target);
     g.fov = fov;
-    depart(0.9);
+    depart(seconds);
     configure(useStore.getState().cameraMode, true);
   };
 
+  const wasPov = useRef(false);
   const resume = useRef(lastPose.saved && lastPose.sectorId === sectorId);
   useLayoutEffect(() => {
     if (!resume.current) return;
@@ -302,7 +303,8 @@ function CameraRig() {
       const eye = new THREE.Vector3(...from);
       const dir = new THREE.Vector3(0, 0, 0).sub(eye).normalize();
       const target = eye.clone().add(dir.multiplyScalar(0.6));
-      flyTo(from, target.toArray(), 62);
+      // going down into the seat is the long, slow flight of the whole flow
+      flyTo(from, target.toArray(), 62, wasPov.current ? 1.2 : 2.6);
     } else if (cameraMode === 'seats' && sector) {
       const f = blockFraming(sector, seatBlock ?? 0, blockSize, size, 42, insets);
       flyTo(f.position, f.target, 42);
@@ -313,6 +315,7 @@ function CameraRig() {
       const o = overviewGoal(size, stage);
       flyTo(o.position, o.target, 42);
     }
+    wasPov.current = cameraMode === 'pov';
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cameraMode, sectorId, resetTick, controls, seatBlock, blockSize, povSeat, screenKey]);
 
