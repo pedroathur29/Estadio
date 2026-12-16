@@ -410,6 +410,11 @@
 .arena .sector-copy .ch, .arena .a-stage[data-ticket] .address .ch { animation: letter-up 0.8s var(--out-expo) calc(var(--i) * 28ms) backwards; }
 @keyframes letter-up { from { opacity: 0; transform: translateY(0.7em) rotateX(-100deg); } }
 
+/* --speed changes on every frame of a scroll, so it is not inherited: otherwise every row and word
+   inside the lists and tapes is restyled each time. The two tapes take it from their box by name. */
+@property --speed { syntax: '<number>'; inherits: false; initial-value: 0; }
+.arena .tapes .boards { --speed: inherit; }
+
 /* two crossed tapes of advertising */
 .arena .tapes { position: relative; height: 128px; overflow: hidden; }
 .arena .tapes .boards { position: absolute; left: -4%; width: 108%; top: 44px; box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45); transform: rotate(calc(-2.6deg + var(--speed, 0) * 2.5deg)); }
